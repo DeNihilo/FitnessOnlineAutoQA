@@ -16,12 +16,34 @@
 
         <junit.version>5.10.2</junit.version>
         <appium.version>10.1.1</appium.version>
+        <selenium.version>4.49.0</selenium.version>
 
         <!-- Mobile tests require a real connected device. -->
         <skip.mobile.tests>true</skip.mobile.tests>
 
         <qa.build.directory>${project.basedir}/target</qa.build.directory>
     </properties>
+
+    <!-- Appium declares open Selenium version ranges. Keep clean and cached builds aligned. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-api</artifactId>
+                <version>${selenium.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-remote-driver</artifactId>
+                <version>${selenium.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-support</artifactId>
+                <version>${selenium.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
