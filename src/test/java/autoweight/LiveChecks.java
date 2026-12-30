@@ -30,7 +30,10 @@ final class LiveChecks {
         suite.check("wear", "W02.values", "Weight, reps and set count on watch", this::watchValues);
         suite.check("pair", "W07.current", "Same kg, reps and counter before the next set", this::sameCurrent);
         suite.check("phone", "K13.steps", "Four recommended steps, current field and explanation", this::steps);
-        suite.check("phone", "F03.manual", "Repetition shortcut preserves a typed weight", this::manual);
+        suite.check("phone", "F03.repetitionRing", "Repetition ring fills expected reps and suggested weight",
+                () -> manual("progress_repeats"));
+        suite.check("phone", "F03.setRing", "Set ring fills the suggested weight",
+                () -> manual("progress_count"));
         suite.check("phone", "F06.roundtrip", "Manual 33 kg becomes 72.8 lb then 33 kg", this::roundTrip);
         suite.check("phone", "A04.switch", "One global switch, hide and restore unrecorded advice", this::toggle);
         suite.check("phone", "F05.linear", "1000 kg survives a saved straight plan", () -> workout(false, "1000"));
@@ -146,7 +149,7 @@ final class LiveChecks {
         }
     }
 
-    private void manual() throws Exception {
+    private void manual(String ring) throws Exception {
         need("yes".equals(System.getenv("AW_DRAFT")), "Requires disposable unedited QA form");
         var driver = exercise();
         String before = visible(driver, id("count_text")).getText();
@@ -159,10 +162,13 @@ final class LiveChecks {
         try {
             input.enterWeight("33");
             assertEquals("33", visible(driver, id("value")).getText());
-            visible(driver, id("progress_repeats")).click();
-            new WebDriverWait(driver, Duration.ofSeconds(5)).until(d ->
-                    d.findElement(id("repeats")).getText().equals(expectedReps));
-            assertEquals("33", visible(driver, id("value")).getText());
+            visible(driver, id(ring)).click();
+            var wait = new WebDriverWait(driver, Duration.ofSeconds(5));
+            if (ring.equals("progress_repeats"))
+                wait.until(ExpectedConditions.textToBe(id("repeats"), expectedReps));
+            wait.until(ExpectedConditions.textToBe(id("value"), advised));
+            assertEquals(advised, visible(driver, id("value")).getText());
+            assertEquals(before, visible(driver, id("count_text")).getText());
         } catch (AssertionError failed) {
             devices.captureBeforeRestore();
             throw failed;

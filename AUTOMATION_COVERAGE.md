@@ -23,11 +23,11 @@
 | H01 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H01.new — 3x10 at 25 kg, first-time reason |
 | H02 | — | Ручной маршрут |
 | H03 | — | Ручной маршрут |
-| H05 | — | Ручной маршрут |
+| H05 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H05.replacement — Replaced and original exercises keep their own weights |
 | H11 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H11.manual — The actual set can differ from its advice |
 | F01 | — | Ручной маршрут |
 | F02 | [LiveChecks.position](src/test/java/autoweight/LiveChecks.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.F02.forecast — Next time only after completion or exit<br>phone.F02.position — Correct caption and input for this stage |
-| F03 | [LiveChecks.manual](src/test/java/autoweight/LiveChecks.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.F03.blur — Clear and blur does not refill<br>history.F03.keyboard — Manual set saved as entered<br>history.F03.ring — Manual weight survives filling repetitions<br>phone.F03.manual — Repetition shortcut preserves a typed weight |
+| F03 | [LiveChecks.manual](src/test/java/autoweight/LiveChecks.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.F03.blur — Clear and blur does not refill<br>history.F03.keyboard — Manual set saved as entered<br>history.F03.ring — Repetition ring applies 60 kg and 10 reps without saving<br>phone.F03.repetitionRing — Repetition ring fills expected reps and suggested weight<br>phone.F03.setRing — Set ring fills the suggested weight |
 | F04 | [Observations.register](src/test/java/autoweight/Observations.java) | history.F04.N33 — 33 kg to 72.8 lb and back to 33 kg<br>history.F04.Re33 — 33 kg to 72.8 lb and back to 33 kg |
 | F06 | [LiveChecks.roundTrip](src/test/java/autoweight/LiveChecks.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.F06.conversion — 21.25 kg, 20 kg and 225 lb<br>phone.F06.roundtrip — Manual 33 kg becomes 72.8 lb then 33 kg |
 | F07 | [Observations.register](src/test/java/autoweight/Observations.java) | history.F07.comment — Comment only preserves 21.25 kg |
@@ -81,15 +81,15 @@
 | W14 | — | Ручной маршрут |
 | B12 | — | Ручной маршрут |
 | B14 | — | Ручной маршрут |
-| K02 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K02.band — No weight or advice on banded row |
+| K02 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K02.band — No weight or advice on banded row<br>history.K02.cardio — No weight advice on timed controls |
 | K13 | [LiveChecks.steps](src/test/java/autoweight/LiveChecks.java), [Observations.pyramid](src/test/java/autoweight/Observations.java) | history.K13.falling — 6/8/10/12 plan with decreasing load<br>history.K13.mixed — Non-monotone reps are recognized<br>history.K13.rising — 12/10/8/6 plan, four ascending loading steps<br>phone.K13.steps — Four recommended steps, current field and explanation |
-| K14 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K14.first — One missed rep on step one reduces remaining weights<br>history.K14.second — One missed rep on step two keeps weights<br>history.K14.secondTwo — Two missed reps on step two reduce remaining weights |
-| K15 | — | Ручной маршрут |
-| F08 | — | Ручной маршрут |
-| R03 | — | Ручной маршрут |
+| K14 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K14.first — One missed rep on step one reduces remaining weights<br>history.K14.second — One missed rep on step two keeps weights<br>history.K14.secondTwo — Two missed reps on step two reduce remaining weights<br>history.K14.thirdThree — Three missed reps reduce the final step and next workout |
+| K15 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K15.previous — Blank initial weight uses prior forecast for this exercise |
+| F08 | [Observations.register](src/test/java/autoweight/Observations.java) | history.F08.locale-de — Edited minutes and seconds survive a language change<br>history.F08.locale-fr — Edited minutes and seconds survive a language change<br>history.F08.locale-ru — Edited minutes and seconds survive a language change<br>history.F08.minutes — Cardio 5 minutes, edit to 6<br>history.F08.seconds — Stopped timer populates 7 seconds, manual edit keeps 12 |
+| R03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.R03.summary — Strength, cardio, timed, pyramid and superset in one result |
 | R02 | — | Ручной маршрут |
 | A05 | — | Ручной маршрут |
-| F05 | [LiveChecks.recordThousand](src/test/java/autoweight/LiveChecks.java), [LiveChecks.workout](src/test/java/autoweight/LiveChecks.java) | phone.F05.linear — 1000 kg survives a saved straight plan<br>phone.F05.record — Record and reopen 1000 kg in a fresh day |
+| F05 | [LiveChecks.recordThousand](src/test/java/autoweight/LiveChecks.java), [LiveChecks.workout](src/test/java/autoweight/LiveChecks.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.F05.pyramid — All four plan inputs and saved set retain 1000<br>history.F05.reopen-de — Reopen 1000 in both plan types and set editors<br>history.F05.reopen-fr — Reopen 1000 in both plan types and set editors<br>history.F05.reopen-ru — Reopen 1000 in both plan types and set editors<br>phone.F05.linear — 1000 kg survives a saved straight plan<br>phone.F05.record — Record and reopen 1000 kg in a fresh day |
 | F10 | [Observations.chip](src/test/java/autoweight/Observations.java) | history.F10.down — Pink reduction inside sheet<br>history.F10.steady — Neutral hold inside sheet<br>history.F10.up — Teal increase inside sheet |
 | F11 | — | Ручной маршрут |
 | W05 | — | Ручной маршрут |

@@ -68,6 +68,94 @@ final class Observations {
     }
 
     void register(AutoWeightSuite s) {
+        for (String code : new String[]{"ru","de","fr"}) {
+            s.check("history","F05.reopen-" + code,"Reopen 1000 in both plan types and set editors", () -> {
+                assertEquals("1000", field(code+"PlanL","etWeight"));
+                assertEquals(4,read(code+"PlanP").lines().filter(line -> line.endsWith("  1000*")).count());
+                for (String kind : new String[]{"P","L"}) {
+                    String name = code+kind+"1000";
+                    assertTrue(field(name,"tv_info").matches("1[ .,\u202f]?000.*"));
+                    assertEquals("1000",field(name+"edit","value"));
+                }
+            });
+            s.check("history","F08.locale-" + code,"Edited minutes and seconds survive a language change", () -> {
+                for (String[] row : new String[][]{{"min","6","6/5"},{"sec","12","1/1"}}) {
+                    String name = code+row[0];
+                    assertEquals(row[2],field(name,"count_text"));
+                    assertTrue(field(name,"tv_info").matches(row[1]+"[^0-9]+"));
+                }
+            });
+        }
+        s.check("history","R03.summary","Strength, cardio, timed, pyramid and superset in one result", () -> {
+            ordered("mixedDay","mixA3","Cyclepost","plankFact","pFact","sec12Open",
+                    "min6Open","MIXSS01","MIXSS11","MIXSS22","MIXSS32","MIXSSask3",
+                    "mixAskFinish","mixNO","mixedresult");
+            contains("mixedDay","Cycling","Plank","12x1,000 kg","2x8x15 kg");
+            contains("MIXSSask3","Last set, 14 kg","45-degree incline dumbbell fly");
+            contains("mixAskFinish","Finish workout?");
+            contains("mixedresult","67 reps of the expected 92 reps","6 min of the expected 5 min",
+                    "12 sec of the expected 15 sec");
+        });
+        s.check("history","F05.pyramid","All four plan inputs and saved set retain 1000", () -> {
+            ordered("mixedPplan","mixedReopen","thousand1in","pFact","pEdit","editP1000after");
+            for (String f : new String[]{"mixedPplan","mixedReopen"})
+                assertEquals(4,read(f).lines().filter(line -> line.endsWith("  1000*")).count());
+            for (String f : new String[]{"thousand1in","pEdit"}) assertEquals("1000",field(f,"value"));
+            for (String f : new String[]{"pFact","editP1000after"})
+                assertEquals("1000 kg x 12 reps",field(f,"tv_info").replace(",",""));
+        });
+        s.check("history","F08.seconds","Stopped timer populates 7 seconds, manual edit keeps 12", () -> {
+            ordered("plankFill","plankTimer","plankRun","plankStop","plankFact","plankOpen","plankEdit","sec12Open");
+            contains("plankFill","15 Seconds","value 15*");
+            contains("plankTimer","Stop timer");
+            contains("plankStop","value 7*");
+            contains("plankOpen","tv_info 7 sec");
+            assertEquals("7",field("plankEdit","value"));
+            assertEquals("12 sec",field("sec12Open","tv_info"));
+        });
+        s.check("history","F08.minutes","Cardio 5 minutes, edit to 6", () -> {
+            ordered("Cyclepre","Cyclein","Cyclepost","min5","minEdit","min6Open");
+            contains("Cyclepre","Recommended time: 5 min","value Enter minutes");
+            contains("Cyclein","value 5*");
+            contains("Cyclepost","count_text 5/5");
+            assertEquals("5 min",field("min5","tv_info"));
+            assertEquals("5",field("minEdit","value"));
+            assertEquals("6 min",field("min6Open","tv_info"));
+        });
+        s.check("history","K02.cardio","No weight advice on timed controls", () -> {
+            for (String f : new String[]{"Cyclepre","PlankForm","plankOpen","min5"}) {
+                assertFalse(read(f).contains("  Recommended\n"),f);
+                assertFalse(read(f).contains("  Next time\n"),f);
+                assertFalse(read(f).contains(" kg"),f);
+            }
+            contains("mixApre","  Recommended","16 kg");
+        });
+        s.check("history","H05.replacement","Replaced and original exercises keep their own weights", () -> {
+            ordered("PreSwapValue","origRet","swapStarted","swapIn","swapSaved","swapBack","swapresult");
+            contains("PreSwapValue","Low cable crossover","value 2.5*","for each side");
+            for (String f : new String[]{"origRet","swapStarted"}) contains(f,"value 8*","count_text 0/4");
+            contains("swapIn","Low cable crossover","value 2.5*","count_text 0/4");
+            contains("swapSaved","2.5 kg x 12 reps","count_text 1/4");
+            contains("swapBack","value 8*","count_text 1/4","12 kg x 6 reps");
+            assertFalse(read("swapBack").contains("2.5 kg x 12 reps"));
+            contains("swapresult","12 reps of the expected 36 reps");
+        });
+        s.check("history","K14.thirdThree","Three missed reps reduce the final step and next workout", () -> {
+            ordered("P28sheet","P28s2end","P28why2","P28s34in","P28out","P28result");
+            contains("P28sheet","Steps: 9 · 10 · 12 · 14 kg");
+            contains("P28s2end","12 kg x 5 reps","10 kg x 10 reps","9 kg x 12 reps");
+            contains("P28why2","5 of 8","Steps: 9 · 10 · 12 · 12 kg");
+            contains("P28s34in","value 12*","repeats 6*");
+            contains("P28out","step 3: 5 of 8","Steps: 8 · 9 · 10 · 12 kg");
+            contains("P28result","33 reps of the expected 36 reps");
+        });
+        s.check("history","K15.previous","Blank initial weight uses prior forecast for this exercise", () -> {
+            ordered("P28out","QAblankday","QAblankcard","QAblanksheet");
+            contains("QAblankday","12 - 10x14 kg - 8x16 kg - 6x18 kg");
+            contains("QAblankcard","value 8*","count_text 0/4");
+            for (String frame : new String[]{"P28out","QAblanksheet"})
+                contains(frame,"30-degree incline dumbbell fly","Steps: 8 · 9 · 10 · 12 kg");
+        });
         s.check("history","H11.manual","The actual set can differ from its advice", () -> {
             ordered("Manual10","ManualFact");
             contains("Manual10","  60 kg","value 33*","repeats 10*");
@@ -148,10 +236,12 @@ final class Observations {
         });
         s.check("history", "F03.blur", "Clear and blur does not refill", () ->
                 assertEquals("Kilograms", field("XpAcleared", "value")));
-        s.check("history", "F03.ring", "Manual weight survives filling repetitions", () -> {
+        s.check("history", "F03.ring", "Repetition ring applies 60 kg and 10 reps without saving", () -> {
             assertEquals("33", field("Manual33", "value"));
             assertEquals("10", field("ManualTap", "repeats"));
-            assertEquals("33", field("ManualTap", "value"));
+            contains("Manual33","  60 kg","repeats_text 10","count_text 1/3");
+            assertEquals("60", field("ManualTap", "value"));
+            assertEquals("1/3", field("ManualTap", "count_text"));
         });
         s.check("history", "F03.keyboard", "Manual set saved as entered", () -> {
             assertEquals("33", field("Manual10", "value"));
