@@ -60,11 +60,12 @@ after a failed assertion. The tests never toggle connectivity or install APKs.
 
 ```bash
 export FO_PREPARED=g06Reconnect FO_MARKER='Barbell squats'
+read -r FO_TOTAL
 read -r FO_ROW21
 read -r FO_OLDEST
-export FO_ROW21 FO_OLDEST
+export FO_TOTAL FO_ROW21 FO_OLDEST
 ./mvnw test -Dskip.mobile.tests=false "-Dtest=ExerciseRegression#$FO_PREPARED"
-unset FO_PREPARED FO_MARKER FO_ROW21 FO_OLDEST
+unset FO_PREPARED FO_MARKER FO_TOTAL FO_ROW21 FO_OLDEST
 ```
 
 All methods below are new in tests.android.ExerciseRegression. Coverage describes the
@@ -74,7 +75,7 @@ specified. Verify English strings against the build when supplying parameters.
 |Case|Method|Setup and remaining manual checks|
 |---|---|---|
 |5|g05EditPage|Prepare fresh first page with unique values, EDIT_SET visible, EDIT_RESULT after WEIGHT change, TOTAL, ROW21, OLDEST from a separate session. Verify no prefetch.|
-|6|g06Reconnect|Cache only page one, block app traffic, reopen, restore on same screen. Provide unique ROW21 and OLDEST labels. Check total and traffic externally.|
+|6|g06Reconnect|Cache only page one, block app traffic, reopen, restore on same screen. Provide TOTAL (>21 unique rows), ROW21 and OLDEST from a separate session. Verify traffic externally. Start at the top of the card.|
 |7|g07Offline|Separate clean install, first open offline. Add one FRESH row, restore, supply RESTORED_MS epoch and OLDEST. Both must fit viewport. Confirm server sync separately.|
 |8|g08Loading|Throttle app only. Position above next page with ROW21 not visible. Inspect video during verified transfer for bottom spinner.|
 |11|g11Upgrade|Capture Side 2 and versions before and after real in-place update. Supply OLD_VERSION and NEW_VERSION. Reopen same exercise.|

@@ -165,6 +165,20 @@ class ExerciseRegression extends ExerciseSession {
         if (!has(text(changed))) swipeUp();
         get(text(changed));
         shot("edited");
+        List<String> seen = collectHistory(boundary, old);
+        assertAll(
+                () -> assertEquals(total, seen.size()),
+                () -> assertEquals(total, seen.stream().distinct().count()),
+                () -> assertEquals(1, seen.stream().filter(changed::equals).count()),
+                () -> assertFalse(seen.contains(top)),
+                () ->
+                        assertTrue(
+                                seen.size() > 20 && boundary.equals(seen.get(20)),
+                                "Missing 21st set " + boundary),
+                () -> assertEquals(old, seen.get(seen.size() - 1)));
+    }
+
+    private List<String> collectHistory(String boundary, String old) throws Exception {
         List<String> seen = new java.util.ArrayList<>();
         Dimension s = d.manage().window().getSize();
         for (int i = 0; i < 60; i++) {
@@ -209,16 +223,7 @@ class ExerciseRegression extends ExerciseSession {
         }
         shot("last");
         Files.write(out.resolve(name + "-rows.txt"), seen);
-        assertAll(
-                () -> assertEquals(total, seen.size()),
-                () -> assertEquals(total, seen.stream().distinct().count()),
-                () -> assertEquals(1, seen.stream().filter(changed::equals).count()),
-                () -> assertFalse(seen.contains(top)),
-                () ->
-                        assertTrue(
-                                seen.size() > 20 && boundary.equals(seen.get(20)),
-                                "Missing 21st set " + boundary),
-                () -> assertEquals(old, seen.get(seen.size() - 1)));
+        return seen;
     }
 
     @Test
@@ -227,12 +232,30 @@ class ExerciseRegression extends ExerciseSession {
         get(text(SQUAT));
         String boundary = required("ROW21"), last = required("OLDEST");
         assertNotEquals(boundary, last);
+        int total = Integer.parseInt(required("TOTAL"));
+        assumeTrue(total > 21, "Distinct boundary and oldest rows required");
         assertFalse(has(text(boundary)));
-        for (int i = 0; i < 30 && !has(text(boundary)); i++) swipeUp();
-        unique(boundary);
-        shot("boundary");
-        for (int i = 0; i < 30 && !has(text(last)); i++) swipeUp();
-        unique(last);
+        video();
+        Dimension screen = d.manage().window().getSize();
+        for (int i = 0; i < 8 && rows().isEmpty(); i++) {
+            d.executeScript(
+                    "mobile: scrollGesture",
+                    Map.of(
+                            "left", 20,
+                            "top", screen.height / 2,
+                            "width", screen.width - 40,
+                            "height", screen.height / 3,
+                            "direction", "down",
+                            "percent", 0.4,
+                            "speed", 600));
+        }
+        List<String> seen = collectHistory(boundary, last);
+        assertAll(
+                () -> assertEquals(total, seen.size()),
+                () -> assertEquals(total, seen.stream().distinct().count()),
+                () -> assertTrue(seen.size() > 20 && boundary.equals(seen.get(20)),
+                        "Missing 21st set " + boundary),
+                () -> assertEquals(last, seen.get(seen.size() - 1)));
     }
 
     @Test
