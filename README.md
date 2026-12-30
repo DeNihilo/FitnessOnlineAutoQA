@@ -1,6 +1,6 @@
 # FitnessOnline Mobile Test Automation
 
-[![Unit checks](https://github.com/deno-fo/FitnessOnlineAutoQA/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/deno-fo/FitnessOnlineAutoQA/actions/workflows/unit-tests.yml)
+[![Unit checks](https://github.com/DeNihilo/FitnessOnlineAutoQA/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/DeNihilo/FitnessOnlineAutoQA/actions/workflows/unit-tests.yml)
 
 Appium-автотесты мобильного приложения FitnessOnline для реальных Android- и iOS-устройств.
 
