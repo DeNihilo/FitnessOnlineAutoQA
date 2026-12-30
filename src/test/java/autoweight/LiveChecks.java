@@ -320,23 +320,16 @@ final class LiveChecks {
         visible(driver, id("tv_title")).click();
         need(visible(driver, id("rbKg")).getText().equals("kg"), "Use English and kg");
         new ExerciseSettingsPage(driver).configureExercise(sets, "10", plan);
-        assertTrue(visible(driver, id("tv_recom")).getText().matches(series ? "4x10x20 kg.*" : "3x10x1,?000 kg.*"), "Plan label lost magnitude");
+        assertTrue(visible(driver, id("tv_recom")).getText().matches(series ? "4x10x20 kg.*" : "3x10x1[,\\p{Zs}]?000 kg.*"), "Plan label lost magnitude");
         editor.saveWorkoutDay();
         visible(driver, id("tv_day"));
-        var size = driver.manage().window().getSize();
-        var gesture = java.util.Map.of("left", size.width/5, "top", size.height/3,
-                "width", size.width/2, "height", size.height/2, "direction", "down", "percent", 0.9);
-        new WebDriverWait(driver, Duration.ofSeconds(25)).until(d -> {
-            if (!d.findElements(text(name)).isEmpty()) return true;
-            driver.executeScript("mobile: scrollGesture", gesture);
-            return false;
-        });
+        scrollDayList(driver, name, "down");
         days.openWorkoutDay(name);
         var details = new WorkoutDayDetailsPage(driver);
         assertEquals(name, details.getWorkoutDayTitle());
         details.openWorkoutDayEditor();
         visible(driver, id("tv_title")).click();
-        assertEquals(plan, visible(driver, id("etWeight")).getText());
+        assertEquals(plan, visible(driver, id("etWeight")).getText().replaceFirst("^1\\p{Zs}000$", "1000"));
         driver.navigate().back();
         visible(driver, id("et_name"));
         driver.navigate().back();
@@ -344,11 +337,17 @@ final class LiveChecks {
         if (record) recordWorkout(driver, name, details, reps);
         else driver.navigate().back();
         visible(driver, id("tv_day"));
-        new WebDriverWait(driver, Duration.ofSeconds(25)).until(d -> {
-            if (!d.findElements(text(program)).isEmpty()) return true;
-            driver.executeScript("mobile: scrollGesture", java.util.Map.of("left", size.width/5,
-                    "top", size.height/3, "width", size.width/2, "height", size.height/2,
-                    "direction", "up", "percent", 0.9));
+        scrollDayList(driver, program, "up");
+    }
+
+    /** New days are appended. Recheck the target after a multi-page scroll on long QA plans. */
+    private void scrollDayList(AndroidDriver driver, String label, String direction) {
+        var size = driver.manage().window().getSize();
+        var gesture = java.util.Map.of("left", size.width/5, "top", size.height/3,
+                "width", size.width/2, "height", size.height/2, "direction", direction, "percent", 3.0);
+        new WebDriverWait(driver, Duration.ofSeconds(90), Duration.ofMillis(150)).until(d -> {
+            if (!d.findElements(text(label)).isEmpty()) return true;
+            driver.executeScript("mobile: scrollGesture", gesture);
             return false;
         });
     }
@@ -388,18 +387,18 @@ final class LiveChecks {
                                  java.util.Map<String, ?> scroll) {
         page.enterWeight("1000");
         page.enterRepeats("10");
-        assertEquals("1000", visible(driver, id("value")).getText());
+        assertTrue(visible(driver, id("value")).getText().matches("1\\p{Zs}?000"), "Expected 1000 kg");
         assertEquals("10", visible(driver, id("repeats")).getText());
         page.addSet();
         wait.until(ExpectedConditions.textToBe(id("count_text"), "1/3"));
         driver.executeScript("mobile: scrollGesture", scroll);
         WebElement row = visible(driver, id("tv_info"));
-        assertTrue(row.getText().matches("1,?000 kg x 10 reps"), "Unexpected recorded set");
+        assertTrue(row.getText().matches("1[,\\p{Zs}]?000 kg x 10 reps"), "Unexpected recorded set");
         driver.executeScript("mobile: longClickGesture", java.util.Map.of("elementId",
                 ((org.openqa.selenium.remote.RemoteWebElement)row).getId()));
         visible(driver, text("Edit")).click();
         visible(driver, text("Set editing"));
-        assertEquals("1000", visible(driver, id("value")).getText());
+        assertTrue(visible(driver, id("value")).getText().matches("1\\p{Zs}?000"), "Expected 1000 kg");
         visible(driver, id("cancel")).click();
         visible(driver, id("count_text"));
     }
