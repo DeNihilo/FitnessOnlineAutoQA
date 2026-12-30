@@ -27,6 +27,12 @@ final class Observations {
         for (String value : values) assertTrue(data.contains(value), frame + " missing " + value);
     }
 
+    private int restSeconds(String frame) throws Exception {
+        String[] time = field(frame, "timer_text").split(":");
+        assertEquals(2, time.length, frame);
+        return 60 * Integer.parseInt(time[0]) + Integer.parseInt(time[1]);
+    }
+
     private void thousand(String frame, String name) throws Exception {
         assertTrue(field(frame,name).matches("1\\p{Zs}?000"),frame + " lost magnitude");
     }
@@ -697,6 +703,98 @@ final class Observations {
         s.check("history", "W13.phone", "Four sequential removals", () -> {
             for (int i = 4; i > 0; i--) assertEquals((i - 1) + "/3", field("matched" + i + "p","count_text"));
         });
+        s.check("history","H02.sameTarget","Restored rep goal uses matching history over a more recent different goal", () -> {
+            ordered("T57h2final","HT3day","HT4why1","RSnew","RSnext","RSwhy2");
+            contains("T57h2final", "20 kg x 4 reps");
+            contains("HT3day", "3x7x47.5 kg");
+            contains("HT4why1", "Barbell deadlift", "5, 5, 5 of 7");
+            contains("RSnew", "3x8x20 kg");
+            assertEquals("47.5 kg x 5 reps", field("RSnext", "tv_info"));
+            assertEquals("20", field("RSnext", "value"));
+            contains("RSwhy2", "Barbell deadlift", "at 20 kg: 4, 4, 4 of 8");
+        });
+        s.check("history","T06.longPlan","Four-minute planned rest survives changes in performance", () -> {
+            ordered("HT0plan2", "HT031", "HT131", "HT231", "HT331");
+            contains("HT0plan2","numberpicker_input 04", "numberpicker_input 00");
+            for (String id : new String[]{"HT031","HT131","HT231","HT331"}) {
+                contains(id, "timer_start_click Stop timer", "count_text 1/3");
+                assertTrue(Math.abs(240 - restSeconds(id)) <= 1, id);
+            }
+        });
+        s.check("history","K13.progression","Plan on first visit, increased steps after two completions", () -> {
+            ordered("QPawhy", "QParesult", "QPbwhy", "QPbresult", "QPcday", "QPcwhy", "QPcresult");
+            contains("QPawhy", "No history for this exercise", "Steps: 12 · 14 · 16 · 18 kg");
+            contains("QPbwhy", "All steps on plan", "Steps: 12 · 14 · 16 · 18 kg");
+            contains("QPcday", "12x12 kg - 10x14 kg - 8x16 kg - 6x18 kg");
+            contains("QPcwhy", "Steps: 12.5 · 15 · 17.5 · 20 kg");
+            for (String id : new String[]{"QPa", "QPb", "QPc"}) {
+                String[] expected = id.equals("QPc") ? new String[]{"12.5","15","17.5","20"}
+                        : new String[]{"12","14","16","18"};
+                for (int i = 0; i < expected.length; i++) {
+                    assertEquals(i + "/4", field(id + "step" + i, "count_text"));
+                    assertEquals(expected[i], field(id + "step" + i, "value"));
+                }
+                assertEquals("YES", field(id + "final", "button1"));
+                assertFalse(read(id + "final").contains("How many more"));
+                contains(id + "result", "72 reps of the expected 72 reps", "1,040 kg of the expected 1,040 kg");
+            }
+        });
+        s.check("history","K13.explanation","Distinct planned weights are not described as repeated", () -> {
+            contains("QPcday", "12x12 kg - 10x14 kg - 8x16 kg - 6x18 kg");
+            contains("QPcwhy", "Two workouts in a row");
+            assertFalse(read("QPcwhy").contains("plan had steps with the same weight"),
+                    "All four planned weights differ");
+        });
+        s.check("history","K15.blank","Unchanged blank first step gains a suggestion only after history", () -> {
+            ordered("QAkettday","R75zero","R76rwhy","R76rresult","R75firstday","R75firstcard","R75firstwhy");
+            for (String id : new String[]{"QAkettday","R75firstday"})
+                contains(id, "75 workout day", "Kettlebell double high pull", "12 - 10x14 kg - 8x16 kg - 6x18 kg");
+            assertEquals("Kilograms", field("R75zero","value"));
+            assertFalse(read("R75zero").contains("composeWeightRecommendation"));
+            contains("R76rwhy", "Kettlebell double high pull", "No history for this exercise");
+            contains("R76rresult", "36 reps of the expected 36 reps", "1,040 kg of the expected 1,040 kg");
+            assertEquals("12", field("R75firstcard","value"));
+            contains("R75firstwhy", "All steps on plan", "Steps: 12 · 14 · 16 · 18 kg");
+        });
+        s.check("history","K15.linear","First weight inferred from prior linear history", () -> {
+            contains("QAzeroday", "12 - 10x14 kg - 8x16 kg - 6x18 kg");
+            contains("QAzerocard", "16 kg x 10 reps", "14 kg x 10 reps");
+            assertEquals("10", field("QAzerocard", "value"));
+            contains("QAzeroWhy", "Weights from your past workouts", "Steps: 10 · 12 · 14 · 16 kg");
+        });
+        s.check("history","R01.entry","Input retains weight, countdown and set on a long history", () -> {
+            ordered("RSkey0", "RSkey1", "RSkey2", "RSkey3", "RStwo");
+            for (String id : new String[]{"RSkey0","RSkey1","RSkey2","RSkey3"}) {
+                assertEquals("45", field(id,"value"));
+                assertEquals("1/3", field(id,"count_text"));
+                // The keyboard covers the history row while editing.
+                if (!id.equals("RSkey1")) assertEquals("#21", field(id,"tv_number"));
+            }
+            assertTrue(restSeconds("RSkey0") > restSeconds("RSkey3"));
+            contains("RStwo", "count_text 2/3", "tv_number #22", "45 kg x 8 reps");
+        });
+        s.check("history","T03.expired","No countdown restarts after the question outlasts rest", () -> {
+            ordered("R732before","R732after","R732close","R732return","R732next");
+            assertEquals(90, restSeconds("R732before"));
+            contains("R732after","How many more");
+            contains("R732close","How many more");
+            assertTrue(ordered("R732after","R732close").toSeconds() > 90);
+            for (String id : new String[]{"R732return", "R732next"}) {
+                contains(id, "title 3/3", "progress_timer Edit rest time");
+                assertFalse(read(id).contains("timer_start_click Stop timer"));
+                assertEquals(60, restSeconds(id)); // Editable plan of the next exercise.
+            }
+        });
+        s.check("history","T03.short","90 second rest counts time spent answering", () -> {
+            var elapsed = ordered("R731before","R731after","R731close","R731return");
+            assertEquals("1:30", field("R731before","timer_text"));
+            contains("R731after","How many more");
+            contains("R731close","How many more");
+            assertTrue(elapsed.toSeconds() >= 12 && elapsed.toSeconds() <= 16);
+            int remaining = restSeconds("R731return");
+            assertEquals(90, remaining + elapsed.toMillis() / 1000.0, 2.0);
+            assertTrue(restSeconds("R731next") < remaining);
+        });
         s.check("history","K13.rising","12/10/8/6 plan, four ascending loading steps", () -> {
             contains("P7day","12x12 kg - 10x14 kg - 8x16 kg - 6x18 kg");
             contains("P7sheet","Steps: 16 · 18 · 20 · 22 kg");
@@ -808,8 +906,7 @@ final class Observations {
             var elapsed = ordered("SS53","SSquestion","SSDpre");
             contains("SSquestion","How many more");
             assertEquals("1:00", field("SS53","timer_text"));
-            String[] time = field("SSDpre","timer_text").split(":");
-            int remaining = 60 * Integer.parseInt(time[0]) + Integer.parseInt(time[1]);
+            int remaining = restSeconds("SSDpre");
             assertEquals(60, remaining + elapsed.toMillis() / 1000.0, 2.0);
         });
         s.check("history","K14.secondTwo","Two missed reps on step two reduce remaining weights", () -> {
