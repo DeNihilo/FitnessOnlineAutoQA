@@ -27,6 +27,15 @@ final class Observations {
         for (String value : values) assertTrue(data.contains(value), frame + " missing " + value);
     }
 
+    private void thousand(String frame, String name) throws Exception {
+        assertTrue(field(frame,name).matches("1\\p{Zs}?000"),frame + " lost magnitude");
+    }
+
+    private void thousandSteps(String frame) throws Exception {
+        assertEquals(4,read(frame).lines()
+                .filter(line -> line.matches("\\d+,\\d+  1\\p{Zs}?000\\*")).count(),frame);
+    }
+
     private void adjustment(String frame, int[] reps, int initial, int next) throws Exception {
         String prefix = frame.substring(0, frame.length() - 1);
         for (int i = 1; i <= reps.length; i++) {
@@ -79,6 +88,253 @@ final class Observations {
             contains("ResetHist33","title Machine incline chest press","count_text 0/3","tv_title HISTORY");
             assertEquals(3,read("ResetHist33").lines().filter(line -> line.endsWith("tv_info 15 kg x 8 reps")).count());
         });
+        for (String locale : new String[]{"ru","de","fr"}) {
+            for (String type : new String[]{"L","P"}) {
+                s.check("history","F05.local."+locale+"."+type,"Keep 1000 in the saved plan and the reopened set editor", () -> {
+                    String prefix = "fmt"+locale;
+                    boolean linear = type.equals("L");
+                    String edit = prefix+"edit"+(linear ? "0" : "1");
+                    String verify = prefix+"verify"+(linear ? "0" : "1");
+                    String set = prefix+type;
+                    ordered(edit,verify,set+"in",set+"fact",set+"open0",set+"saved",set+"open1",prefix+"result");
+                    for (String frame : new String[]{edit,verify}) {
+                        if (linear) thousand(frame,"etWeight");
+                        else {
+                            assertEquals("4",field(frame,"tv_repeats"));
+                            thousandSteps(frame);
+                        }
+                    }
+                    for (String name : new String[]{"in","open0","open1"}) {
+                        thousand(set+name,"value");
+                        assertEquals(linear ? "10" : "12",field(set+name,"repeats"));
+                    }
+                    for (String name : new String[]{"fact","saved"}) {
+                        assertTrue(field(set+name,"tv_info").matches("1[. \\u202f]?000 (kg|кг) .*"),set+name);
+                    }
+                });
+            }
+        }
+        s.check("history","Q01.extra","Show the correct last set and choices when the last set exceeds plan", () -> {
+            ordered("QAnewday","XPresult","XPBday","XPB1in","XPB2in","XPB3in","XPBlast","XPskip","XPBresult");
+            contains("XPBday","Dumbbell Curtsy Lunge","3x8x20 kg");
+            for (int j=1;j<=3;j++) {
+                String frame = "XPB"+j+"in";
+                assertEquals("20",field(frame,"value"));
+                assertEquals(j == 3 ? "10" : "8",field(frame,"repeats"));
+            }
+            contains("XPBlast","Dumbbell Curtsy Lunge","Last set, 20 kg","How many more reps",
+                    "  None","  1–2 more","  3 or more");
+            contains("XPskip","Finish workout?");
+            contains("XPBresult","26 reps of the expected 24 reps");
+        });
+        s.check("history","X03.skip","After a skipped question ask again only on the third new set", () -> {
+            ordered("XPBlast","XPskip","XPBresult","XPCbefore","XPCafter0","XPCafter1","XPCafter2","XPCresult");
+            contains("XPBlast","How many more reps");
+            contains("XPskip","Finish workout?");
+            contains("XPBresult","26 reps of the expected 24 reps");
+            contains("XPCbefore","count_text 3/3");
+            for (String name : new String[]{"XPCbefore","XPCafter0","XPCafter1"})
+                assertFalse(read(name).contains("How many more reps"),name);
+            for (int j=4;j<=6;j++) {
+                String frame = "XPC"+j+"in";
+                assertEquals((j-1)+"/3",field(frame,"count_text"));
+                assertEquals("20",field(frame,"value"));
+                assertEquals("8",field(frame,"repeats"));
+            }
+            contains("XPCafter2","How many more reps","Last set, 20 kg");
+            contains("XPCresult","24 reps of the expected 24 reps");
+        });
+        s.check("history","Q10.change","An edited answer changes the forecast and retains the sets", () -> {
+            ordered("XPCsaved","XPCedit","XPCnew","XPCresult","XRday","XRpre");
+            contains("XPCsaved","  20 kg","Your answer: at my limit");
+            contains("XPCnew","  22.5 kg","Your answer: 3+ more");
+            for (String name : new String[]{"XPCsaved","XPCnew"}) {
+                assertEquals(3,read(name).lines().filter(line -> line.contains(" tv_info "))
+                        .limit(3).filter(line -> line.endsWith("20 kg x 8 reps")).count());
+            }
+            contains("XRday","3x8x22.5 kg");
+            contains("XRpre","  Recommended","  22.5 kg","count_text 0/3");
+        });
+        s.check("history","H03.changedWeight","A missed set must not be described as a clean run at that weight", () -> {
+            ordered("XR1in","XRresult","XRTresult","XRHbefore","XRHedit","XRHafter","XRHwhy","HXwhy");
+            contains("XRHbefore","tv_recom 3x8x20 kg");
+            contains("XRHedit","tv_recom 3x8x30 kg");
+            contains("XRHafter","tv_recom 3x8x30 kg");
+            assertEquals("22.5",field("XR1in","value"));
+            assertEquals("7",field("XR1in","repeats"));
+            for (String frame : new String[]{"XRHwhy","HXwhy"}) {
+                contains(frame,"Why this weight","How we worked it out","Dumbbell Curtsy Lunge");
+                String reason = read(frame);
+                assertFalse(reason.contains("22.5 kg is a bit heavy for now — back to 22.5 kg")
+                        || reason.contains("Back to 22.5 kg — all sets went to plan with it"),
+                        frame + ": inconsistent explanation after 7/8 at 22.5 kg");
+            }
+        });
+        s.check("history","Q08.resume","Resume two successive transitions with one correctly named prompt each", () -> {
+            ordered("BB1panel","BB1home","BB1return","BB1response","BB2panel","BB2home","BB2return","BB2response","BB3last");
+            for (int j=1;j<=2;j++) {
+                String id = "BB"+j;
+                contains(id+"panel","Going to the next exercise","button Cancel");
+                contains(id+"home","FitnessOnline in background");
+                contains(id+"return",j==1 ? "Barbell curl" : "Barbell deadlift","How many more reps","Last set, 47.5 kg");
+                assertFalse(read(id+"response").contains("How many more reps"));
+                contains(id+"response","title "+(j+1)+"/3");
+            }
+            contains("BB2response","Got it: next time 50 kg");
+            contains("BB3last","Finish workout?");
+        });
+        s.check("history","K05.reps","Two series with two extra reps on the final set increase the advice one step", () -> {
+            ordered("QAbarday","BAresult","BBday","BBresult","BCday");
+            for (String id : new String[]{"BA","BB"}) {
+                for (int n=1;n<=3;n++) {
+                    for (int j=1;j<=3;j++) {
+                        String frame = id+n+j+"in";
+                        assertEquals("47.5",field(frame,"value"));
+                        assertEquals(j == 3 ? "10" : "8",field(frame,"repeats"));
+                    }
+                }
+            }
+            for (String name : new String[]{"QAbarday","BBday","BCday"}) {
+                String weight = name.equals("BCday") ? "50" : "47.5";
+                assertEquals(3,read(name).lines().filter(line -> line.contains("tv_recom 3x8x"+weight+" kg")).count());
+            }
+            contains("BC1why","adding 2.5 kg");
+            contains("XY2why","already went up this week");
+        });
+        for (int position=1;position<=3;position++) {
+            int n = position;
+            s.check("history","X04.answer-"+n,"A clean second session allows a rating after a miss at 50 kg", () -> {
+                String first = "BC"+n, second = "BT"+n;
+                ordered("BBresult",first+"1in",first+"3in","BCresult",second+"4in",second+"6in",
+                        second+"question",second+"why","BTresult","BR"+n);
+                contains(first+"1in","  50 kg","↑ +2.5 kg");
+                for (int j=1;j<=6;j++) {
+                    String frame = (j<=3 ? first : second)+j+"in";
+                    assertEquals(j == 1 ? "50" : "47.5",field(frame,"value"));
+                    assertEquals(j == 1 ? "7" : "8",field(frame,"repeats"));
+                }
+                for (int j=4;j<=5;j++) assertFalse(read(second+"after"+j).contains("How many more reps"));
+                if (n<3) contains(second+"after6","How many more reps");
+                else contains("BT3manual","How did the last set go?");
+                contains(second+"question","Last set, 47.5 kg","None","1–2 more","3 or more");
+                String weight = n==1 ? "47.5" : "50";
+                String answer = new String[]{"at my limit","1–2 more","3+ more"}[n-1];
+                contains(second+"why","  "+weight+" kg","7 of 8","8, 8, 8, 8, 8 at 47.5 kg");
+                contains("BR"+n,"Your answer: "+answer,"  "+weight+" kg","count_text 6/3");
+            });
+        }
+        s.check("history","T07.rounds","Rest starts only at the end of each superset round in both sessions", () -> {
+            ordered("K9on","SAone","SAresult","SArone","SArresult","SBoff","SBone","SBresult","SBrone","SBrresult","SBon");
+            contains("K9on","switchSettingsItem AutoWeight+*");
+            contains("SBoff","switchSettingsItem AutoWeight*");
+            for (String id : new String[]{"SA","SAr","SB","SBr"}) {
+                int first = id.endsWith("r") ? 3 : 1;
+                for (int j=0;j<4;j++) {
+                    int count = first+j/2;
+                    String frame = id+j+count;
+                    assertEquals(count+"/5",field(frame,"count_text"));
+                    boolean last = j%2==1;
+                    assertEquals(last,read(frame).contains("timer_start_click Stop timer"),frame);
+                    if (last) assertEquals("1:00",field(frame,"timer_text"));
+                    String after = id+"after"+j;
+                    contains(after,last ? "title 1/2 Legs" : "title 2/2 Deltoids");
+                    if (!last) assertFalse(read(after).contains("timer_start_click Stop timer"),after);
+                }
+                // During paging the exported tree may contain fractions of both cards.
+                // Verify the countdown on the settled card before the next round.
+                contains(id+"timer","timer_start_click Stop timer","title 1/2 Legs");
+                assertTrue(field(id+"timer","timer_text").matches("0:5[0-9]"),id);
+                contains(id+"result","goalText","reps of the expected");
+            }
+        });
+        s.check("history","T04.control","Without advice the planned minute applies even after 10 of 12", () -> {
+            ordered("K9off","K9list","K9plain1","K9plain2","K9plain3","K9plain4","K9timer","K9result","K9on");
+            contains("K9off","switchSettingsItem AutoWeight*");
+            contains("K9list","tv_recom 4x12x20 kg");
+            for (int j=1;j<=4;j++) {
+                String name = "K9plain"+j;
+                assertEquals(j==3 ? "10" : "12",field(name+"in","repeats"));
+                assertFalse(read(name).contains("composeWeightRecommendation"));
+                assertEquals("1:00",field(name,"timer_text"));
+            }
+            assertTrue(field("K9timer","timer_text").matches("0:5[5-9]"));
+            contains("K9on","switchSettingsItem AutoWeight+*");
+        });
+        s.check("history","L01.englishReason","Reason uses correct English agreement after late misses", () -> {
+            contains("KC2why","10, 10, 9, 9");
+            assertFalse(read("KC2why").contains("two reps doesn't count"),"Incorrect verb or capitalization");
+        });
+        s.check("history","K04.twoDays","Clean runs and late misses allow growth, an early miss does not", () -> {
+            ordered("QAseriesday","KAresult","KBday","KBresult","KCday");
+            int[][] first = {{10,10,10,10},{10,10,9,9},{9,10,10,10}};
+            String[] next = {"22.5","22","20"};
+            for (int i=0;i<first.length;i++) {
+                String index = String.valueOf(i+1);
+                contains("KA"+index+"why","no history");
+                for (String prefix : new String[]{"KA","KB"}) {
+                    for (int j=0;j<4;j++) {
+                        String frame = prefix+index+(j+1)+"in";
+                        assertEquals(j+"/4",field(frame,"count_text"));
+                        assertEquals("20",field(frame,"value"));
+                        assertEquals(String.valueOf(prefix.equals("KA") ? first[i][j] : 10),field(frame,"repeats"));
+                    }
+                }
+                contains("KCday","tv_recom 4x10x"+next[i]+" kg");
+                contains("KC"+index+"why","  "+next[i]+" kg","How we worked it out");
+            }
+            contains("KB2why","10, 10, 9, 9 of 10");
+            contains("KB3why","9, 10, 10, 10 of 10");
+            contains("KC1why","Two workouts in a row");
+            contains("KC2why","before that 10, 10, 9, 9");
+            contains("KC3why","One workout to plan");
+        });
+        s.check("history","K08.raised","Eight of ten on the first higher load brings the previous load back", () -> {
+            ordered("KC1why","K8rise","K81in","K81","K8why");
+            contains("KC1why","22.5 kg","outgrown 20 kg");
+            assertEquals("22.5",field("K81in","value"));
+            assertEquals("8",field("K81in","repeats"));
+            contains("K81","tv_info 22.5 kg x 8 reps","  20 kg");
+            assertEquals("20",field("K81","value"));
+            contains("K8why","Set 1: 8 of 10");
+        });
+        s.check("history","K07.noGrowth","A short set reduces the load, excess reps cannot increase it mid-session", () -> {
+            ordered("SKplan","SKshort1","SKexceed2","SKlower3","SK2plan","SKhigh1");
+            assertEquals("20",field("SKplan","value"));
+            assertEquals("12",field("SK2plan","value"));
+            for (String[] row : new String[][]{
+                    {"SKshort1","20","9","18"}, {"SKexceed2","18","13","18"},
+                    {"SKlower3","18","4","18"}, {"SKhigh1","16","8","12"}}) {
+                String name = row[0];
+                assertEquals(row[1],field(name+"in","value"));
+                assertEquals(row[2],field(name+"in","repeats"));
+                assertEquals(row[1]+" kg x "+row[2]+" reps",field(name,"tv_info"));
+                assertEquals(row[3],field(name,"value"));
+                contains(name,"  "+row[3]+" kg");
+            }
+            contains("SKexceedwhy","13 of 10","don't raise the weight mid-workout");
+            contains("SKhighwhy","8 of 10 at 16 kg instead of 12 kg");
+        });
+        s.check("history","F03.watchUpdate","An incoming set preserves a 33 kg phone draft", () -> {
+            ordered("S34begun","S34manual","S34incoming");
+            contains("S34begun","count_text 0/4","  14 kg");
+            assertEquals("33",field("S34manual","value"));
+            contains("S34incoming","count_text 1/4","  14 kg","tv_info 14 kg x 10 reps");
+            assertEquals("33",field("S34incoming","value"));
+        });
+        for (String key : new String[]{"IIlin","IIpyr"}) {
+            s.check("history","F09."+key,"Details from both targets and return to the same set after three dismissals", () -> {
+                ordered(key+"view",key+"row",key+"bottom",key+"rowclosed",key+"icon",key+"iconclosed",
+                        key+"back",key+"backclosed");
+                String counter = field(key+"view","count_text");
+                for (String route : new String[]{"row","icon","back"}) {
+                    String sheet = key+route;
+                    contains(sheet,"30-degree incline dumbbell bench press","How we worked it out","GOT IT");
+                    if (key.equals("IIpyr")) contains(sheet,"Why these weights","Steps: 14 · 16 · 18 · 20 kg");
+                    else contains(sheet,"Why this weight","Few sets at 1000 kg");
+                    assertEquals(counter,field(sheet+"closed","count_text"));
+                }
+            });
+        }
         s.check("history","R03.free","Non-subscriber follows the plan through all six positions", () -> {
             ordered("CmixFull","CMixPress3","Ctime2","Ctime3","CMixPy1in","CMixPy2in",
                     "CMixPy3in","CMixPy4in","CMixSS01","CMixSS11","CMixSS22","CMixSS32","CMixresult");
@@ -209,12 +465,12 @@ final class Observations {
 
         for (String code : new String[]{"ru","de","fr"}) {
             s.check("history","F05.reopen-" + code,"Reopen 1000 in both plan types and set editors", () -> {
-                assertEquals("1000", field(code+"PlanL","etWeight"));
-                assertEquals(4,read(code+"PlanP").lines().filter(line -> line.endsWith("  1000*")).count());
+                thousand(code+"PlanL","etWeight");
+                thousandSteps(code+"PlanP");
                 for (String kind : new String[]{"P","L"}) {
                     String name = code+kind+"1000";
                     assertTrue(field(name,"tv_info").matches("1[ .,\u202f]?000.*"));
-                    assertEquals("1000",field(name+"edit","value"));
+                    thousand(name+"edit","value");
                 }
             });
             s.check("history","F08.locale-" + code,"Edited minutes and seconds survive a language change", () -> {
@@ -238,10 +494,10 @@ final class Observations {
         s.check("history","F05.pyramid","All four plan inputs and saved set retain 1000", () -> {
             ordered("mixedPplan","mixedReopen","thousand1in","pFact","pEdit","editP1000after");
             for (String f : new String[]{"mixedPplan","mixedReopen"})
-                assertEquals(4,read(f).lines().filter(line -> line.endsWith("  1000*")).count());
-            for (String f : new String[]{"thousand1in","pEdit"}) assertEquals("1000",field(f,"value"));
+                thousandSteps(f);
+            for (String f : new String[]{"thousand1in","pEdit"}) thousand(f,"value");
             for (String f : new String[]{"pFact","editP1000after"})
-                assertEquals("1000 kg x 12 reps",field(f,"tv_info").replace(",",""));
+                assertEquals("1000 kg x 12 reps",field(f,"tv_info").replaceFirst("^1[,\\p{Zs}]?000", "1000"));
         });
         s.check("history","F08.seconds","Stopped timer populates 7 seconds, manual edit keeps 12", () -> {
             ordered("plankFill","plankTimer","plankRun","plankStop","plankFact","plankOpen","plankEdit","sec12Open");
