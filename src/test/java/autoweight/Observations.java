@@ -68,6 +68,122 @@ final class Observations {
     }
 
     void register(AutoWeightSuite s) {
+        s.check("history","H12.dayReset","Reset a disposable day and keep the three recorded sets in history", () -> {
+            ordered("offMixFirst3","offMixedresult","ResetDay33","ResetDialog33","ResetAfter33","ResetHist33");
+            for (String name : new String[]{"ResetDay33","ResetAfter33"}) {
+                contains(name,"day_title QAmix","day_desc 33 workout day","tv_title Machine incline chest press");
+            }
+            contains("ResetDay33","circle_progress_bar_value 100%","reset_progress_button RESET PROGRESS");
+            contains("ResetDialog33","reset the progress of the day?");
+            contains("ResetAfter33","circle_progress_bar_value 0%","begin_button BEGIN WORKOUT");
+            contains("ResetHist33","title Machine incline chest press","count_text 0/3","tv_title HISTORY");
+            assertEquals(3,read("ResetHist33").lines().filter(line -> line.endsWith("tv_info 15 kg x 8 reps")).count());
+        });
+        s.check("history","R03.disabled","Mixed day with a replaced exercise, no adaptation, cancel then finish", () -> {
+            ordered("Toff","offMixDay","offMixReplaced","offMixFirst3","offBikepost","offPlankpost",
+                    "offPy4","offSS01","offSS11","offSS22","offSS32","offMixedConfirm","offMixedCancel","offMixedresult");
+            contains("Toff","switchSettingsItem AutoWeight*");
+            contains("offMixDay","tv_title 45-degree incline dumbbell bench press");
+            contains("offMixReplaced","title Machine incline chest press");
+            contains("offMixFirst3","count_text 3/3","tv_info 15 kg x 8 reps");
+            contains("offBikepost","count_text 5/5","tv_info 5 min");
+            contains("offPlankpost","count_text 1/1","tv_info 15 sec");
+            contains("offPy4","count_text 4/4");
+            for (String reps : new String[]{"12","10","8","6"}) {
+                contains("offPy4","tv_info 1,000 kg x "+reps+" reps");
+            }
+            for (String frame : new String[]{"offMixFirst1in","offPy1in","offSS01in","offSS11in"}) {
+                assertFalse(read(frame).contains("composeWeightRecommendation"), frame);
+            }
+            contains("offMixedConfirm","Finish workout?","button2 NO");
+            contains("offMixedCancel","count_text 2/2");
+            contains("offMixedresult","text_view_date_title QAmix","92 reps of the expected 92 reps");
+        });
+        s.check("history","B14.alternative","Two fresh targeted courses, matched replacement and completed first days", () -> {
+            ordered("TargetA","TargetP1","Targetbar","Tg2in1","Tg2in2","Tgresult","Tgupdated",
+                    "Toff","Offcourse","OffP1","Offbar","Off2in1","Off2in2","Offresult","Offupdated");
+            for (String root : new String[]{"Tg","Off"}) {
+                boolean enabled = root.equals("Tg");
+                String prefix = enabled ? "Target" : "Off";
+                contains(enabled ? "TargetA" : "Offcourse","  0/24","  Building muscle: focus on arms");
+                contains(prefix+"P1","tv_title Flat chest press","tv_recom 2x15x10 kg");
+                contains(prefix+"list","tv_title Horizontal barbell bench press","tv_recom 2x15x15 kg");
+                assertEquals(enabled,read(prefix+"bar").contains("composeWeightRecommendation"));
+                for (int set=1;set<=2;set++) {
+                    String name = root+"2in"+set;
+                    assertEquals("15",field(name,"value"));
+                    assertEquals("15",field(name,"repeats"));
+                }
+                contains(root+"result","270 reps of the expected 270 reps","2,580 kg of the expected 2,580 kg");
+                contains(root+"result3","Horizontal barbell bench press","Repeats: 30 Kilograms: 450");
+                contains(root+"updated","  1/24","tv_title legs");
+            }
+        });
+        for (boolean enabled : new boolean[]{false,true}) {
+            s.check("history","A08." + (enabled ? "enabled" : "disabled"),
+                    "Subscriber preference survives restart and subsequent sign-in", () -> {
+                String[] frames = enabled ? new String[]{"Aon","onReopen","ArelOn"}
+                        : new String[]{"Aoff","offReopen","Arel"};
+                ordered(frames);
+                for (String frame : frames) {
+                    var flags = read(frame).lines().filter(line -> line.contains("switchSettingsItem AutoWeight")).toList();
+                    assertEquals(1, flags.size());
+                    assertTrue(flags.get(0).endsWith(enabled ? "AutoWeight+*" : "AutoWeight*"), frame);
+                }
+            });
+        }
+        s.check("history","B16.course","Restore the original course after switching test users", () -> {
+            ordered("Arestore","Crestore","Areturn");
+            for (String name : new String[]{"Arestore","Areturn"}) {
+                contains(name,"  2/33","General muscle building","tv_title legs+lateral deltoids");
+                assertFalse(read(name).contains("  1/24"));
+            }
+            contains("Crestore","  1/24","tv_title back+biceps");
+            assertFalse(read("Crestore").contains("  2/33"));
+        });
+        s.check("history","A05.subscriberOnly","Tapping the subscription-only control leaves it unchanged", () -> {
+            ordered("Cflag","CflagTap","CflagAfter");
+            String initial = null;
+            for (String name : new String[]{"Cflag","CflagTap","CflagAfter"}) {
+                var lines = read(name).lines().filter(line -> line.contains("switchSettingsItem")
+                        || line.contains("tvSettingsItemDescription")).toList();
+                int index = java.util.stream.IntStream.range(0,lines.size())
+                        .filter(i -> lines.get(i).contains("switchSettingsItem AutoWeight")).findFirst().orElse(-1);
+                assertTrue(index >= 0 && index+1 < lines.size(), name);
+                String state = lines.get(index).replaceFirst("^.*AutoWeight","AutoWeight");
+                if (initial == null) initial = state;
+                assertEquals(initial, state, name);
+                assertTrue(lines.get(index+1).endsWith("Available by subscription"), name);
+            }
+        });
+        s.check("history","A05.straight","Unsubscribed workout preserves three 15 kg sets and both totals", () -> {
+            ordered("CfreeDay","CgripDone","Cpress","CpaidOff1in","CpaidOff2in","CpaidOff3in",
+                    "CpaidOffend","Cresult","Cfacts","CfreeAfter");
+            contains("CfreeDay","tv_recom 10 reps","tv_recom 3x8x15 kg");
+            for (int i=1;i<=3;i++) {
+                String name = "CpaidOff"+i+"in";
+                assertEquals((i-1)+"/3",field(name,"count_text"));
+                contains(name,"  15 kg","  AutoWeight");
+                assertEquals("15",field(name,"value"));
+                assertEquals("8",field(name,"repeats"));
+            }
+            contains("CpaidOffend","Finish workout?");
+            contains("Cresult","34 reps of the expected 34 reps","720 kg of the expected 720 kg");
+            assertEquals(3,read("Cfacts").lines().filter(line -> line.endsWith("tv_info 15 kg x 8 reps")).count());
+            contains("CfreeAfter","tv_recom 3x8x15 kg","circle_progress_bar_value 100%");
+        });
+        for (String frame : new String[]{"Cleft","Ccenter","Cright","Clocksymbol","Clightsheet"}) {
+            s.check("history","F11."+frame,"Subscription sheet with 60 to 70 kg example and dismissal", () ->
+                    contains(frame,"Turn on AutoWeight","  60 kg","  70 kg","↑ +10 kg","TURN ON AUTOWEIGHT","Not now"));
+        }
+        s.check("history","L08.entry","Both routes reach the same subscription benefit", () -> {
+            ordered("Clocksymbol","Csubscription","CbenefitTap","Cother","Cotherbenefit");
+            for (String frame : new String[]{"Csubscription","Cother"})
+                contains(frame,"subscription_title ANNUAL SUBSCRIPTION","subscription_title MONTHLY SUBSCRIPTION");
+            for (String frame : new String[]{"CbenefitTap","Cotherbenefit"})
+                contains(frame,"subscription_title Auto-switch for exercises","subscription_description During a linear workout");
+        });
+
         for (String code : new String[]{"ru","de","fr"}) {
             s.check("history","F05.reopen-" + code,"Reopen 1000 in both plan types and set editors", () -> {
                 assertEquals("1000", field(code+"PlanL","etWeight"));

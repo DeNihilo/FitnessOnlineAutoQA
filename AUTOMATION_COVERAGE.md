@@ -12,13 +12,13 @@
 | A04 | [LiveChecks.toggle](src/test/java/autoweight/LiveChecks.java) | phone.A04.switch — One global switch, hide and restore unrecorded advice |
 | A06 | — | Ручной маршрут |
 | A07 | [ApiChecks.register](src/test/java/autoweight/ApiChecks.java) | api.A07.profile — Stored flag agrees with UI, absent/null means enabled |
-| A08 | — | Ручной маршрут |
+| A08 | [Observations.register](src/test/java/autoweight/Observations.java) | history.A08.disabled — Subscriber preference survives restart and subsequent sign-in<br>history.A08.enabled — Subscriber preference survives restart and subsequent sign-in |
 | A10 | — | Ручной маршрут |
 | B01 | [ApiChecks.register](src/test/java/autoweight/ApiChecks.java) | api.B01.config — Core 2 response and feature availability |
 | B02 | — | Ручной маршрут |
 | B03 | — | Ручной маршрут |
 | B04 | — | Ручной маршрут |
-| B16 | — | Ручной маршрут |
+| B16 | [Observations.register](src/test/java/autoweight/Observations.java) | history.B16.course — Restore the original course after switching test users |
 | W01 | — | Ручной маршрут |
 | H01 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H01.new — 3x10 at 25 kg, first-time reason |
 | H02 | — | Ручной маршрут |
@@ -71,7 +71,7 @@
 | B09 | [ApiChecks.register](src/test/java/autoweight/ApiChecks.java) | api.B09.rating0 — 204 and correct latest set for answer 0<br>api.B09.rating1 — 204 and correct latest set for answer 1<br>api.B09.rating2 — 204 and correct latest set for answer 2 |
 | B15 | — | Ручной маршрут |
 | H07 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H07.reports — Two separate results and totals |
-| H12 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H12.edit — One edited value survives with the same counter |
+| H12 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H12.dayReset — Reset a disposable day and keep the three recorded sets in history<br>history.H12.edit — One edited value survives with the same counter |
 | X01 | [Observations.register](src/test/java/autoweight/Observations.java) | history.X01.phone — T2 starts from 2/3 with no survey on its first set |
 | X02 | [Observations.ordered](src/test/java/autoweight/Observations.java) | history.X02.sessions — Two executions within twelve hours with different answers |
 | X03 | — | Ручной маршрут |
@@ -80,18 +80,18 @@
 | W13 | [Observations.register](src/test/java/autoweight/Observations.java) | history.W13.phone — Four sequential removals |
 | W14 | — | Ручной маршрут |
 | B12 | — | Ручной маршрут |
-| B14 | — | Ручной маршрут |
+| B14 | [Observations.register](src/test/java/autoweight/Observations.java) | history.B14.alternative — Two fresh targeted courses, matched replacement and completed first days |
 | K02 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K02.band — No weight or advice on banded row<br>history.K02.cardio — No weight advice on timed controls |
 | K13 | [LiveChecks.steps](src/test/java/autoweight/LiveChecks.java), [Observations.pyramid](src/test/java/autoweight/Observations.java) | history.K13.falling — 6/8/10/12 plan with decreasing load<br>history.K13.mixed — Non-monotone reps are recognized<br>history.K13.rising — 12/10/8/6 plan, four ascending loading steps<br>phone.K13.steps — Four recommended steps, current field and explanation |
 | K14 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K14.first — One missed rep on step one reduces remaining weights<br>history.K14.second — One missed rep on step two keeps weights<br>history.K14.secondTwo — Two missed reps on step two reduce remaining weights<br>history.K14.thirdThree — Three missed reps reduce the final step and next workout |
 | K15 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K15.previous — Blank initial weight uses prior forecast for this exercise |
 | F08 | [Observations.register](src/test/java/autoweight/Observations.java) | history.F08.locale-de — Edited minutes and seconds survive a language change<br>history.F08.locale-fr — Edited minutes and seconds survive a language change<br>history.F08.locale-ru — Edited minutes and seconds survive a language change<br>history.F08.minutes — Cardio 5 minutes, edit to 6<br>history.F08.seconds — Stopped timer populates 7 seconds, manual edit keeps 12 |
-| R03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.R03.summary — Strength, cardio, timed, pyramid and superset in one result |
+| R03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.R03.disabled — Mixed day with a replaced exercise, no adaptation, cancel then finish<br>history.R03.summary — Strength, cardio, timed, pyramid and superset in one result |
 | R02 | — | Ручной маршрут |
-| A05 | — | Ручной маршрут |
+| A05 | [Observations.register](src/test/java/autoweight/Observations.java) | history.A05.straight — Unsubscribed workout preserves three 15 kg sets and both totals<br>history.A05.subscriberOnly — Tapping the subscription-only control leaves it unchanged |
 | F05 | [LiveChecks.recordThousand](src/test/java/autoweight/LiveChecks.java), [LiveChecks.workout](src/test/java/autoweight/LiveChecks.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.F05.pyramid — All four plan inputs and saved set retain 1000<br>history.F05.reopen-de — Reopen 1000 in both plan types and set editors<br>history.F05.reopen-fr — Reopen 1000 in both plan types and set editors<br>history.F05.reopen-ru — Reopen 1000 in both plan types and set editors<br>phone.F05.linear — 1000 kg survives a saved straight plan<br>phone.F05.record — Record and reopen 1000 kg in a fresh day |
 | F10 | [Observations.chip](src/test/java/autoweight/Observations.java) | history.F10.down — Pink reduction inside sheet<br>history.F10.steady — Neutral hold inside sheet<br>history.F10.up — Teal increase inside sheet |
-| F11 | — | Ручной маршрут |
+| F11 | [Observations.register](src/test/java/autoweight/Observations.java) | history.F11.Ccenter — Subscription sheet with 60 to 70 kg example and dismissal<br>history.F11.Cleft — Subscription sheet with 60 to 70 kg example and dismissal<br>history.F11.Clightsheet — Subscription sheet with 60 to 70 kg example and dismissal<br>history.F11.Clocksymbol — Subscription sheet with 60 to 70 kg example and dismissal<br>history.F11.Cright — Subscription sheet with 60 to 70 kg example and dismissal |
 | W05 | — | Ручной маршрут |
 | L01 | [LiveChecks.exerciseLabels](src/test/java/autoweight/LiveChecks.java), [Observations.localized](src/test/java/autoweight/Observations.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.L01.ar — Five surfaces with resolved strings and correct weight<br>history.L01.de — Five surfaces with resolved strings and correct weight<br>history.L01.en — Five surfaces with resolved strings and correct weight<br>history.L01.es — Five surfaces with resolved strings and correct weight<br>history.L01.es-419 — Five surfaces with resolved strings and correct weight<br>history.L01.fr — Five surfaces with resolved strings and correct weight<br>history.L01.id — Five surfaces with resolved strings and correct weight<br>history.L01.it — Five surfaces with resolved strings and correct weight<br>history.L01.ja — Five surfaces with resolved strings and correct weight<br>history.L01.ko — Five surfaces with resolved strings and correct weight<br>history.L01.lb-ar — Light theme export, 55.1 lb and resolved strings<br>history.L01.lb-de — Light theme export, 55.1 lb and resolved strings<br>history.L01.lb-en — Light theme export, 55.1 lb and resolved strings<br>history.L01.lb-it — Light theme export, 55.1 lb and resolved strings<br>history.L01.lb-pl — Light theme export, 55.1 lb and resolved strings<br>history.L01.lb-pt-BR — Light theme export, 55.1 lb and resolved strings<br>history.L01.lb-ru — Light theme export, 55.1 lb and resolved strings<br>history.L01.nl — Five surfaces with resolved strings and correct weight<br>history.L01.pl — Five surfaces with resolved strings and correct weight<br>history.L01.pt-BR — Five surfaces with resolved strings and correct weight<br>history.L01.pt-PT — Five surfaces with resolved strings and correct weight<br>history.L01.ru — Five surfaces with resolved strings and correct weight<br>history.L01.th — Five surfaces with resolved strings and correct weight<br>history.L01.timer — Timer button follows in-app language<br>history.L01.tr — Five surfaces with resolved strings and correct weight<br>history.L01.vi — Five surfaces with resolved strings and correct weight<br>history.L01.zh-Hans — Five surfaces with resolved strings and correct weight<br>phone.L01.exercise — No unresolved weight placeholders |
 | L02 | — | Ручной маршрут |
@@ -100,4 +100,4 @@
 | L05 | — | Ручной маршрут |
 | L06 | — | Ручной маршрут |
 | L07 | — | Ручной маршрут |
-| L08 | — | Ручной маршрут |
+| L08 | [Observations.register](src/test/java/autoweight/Observations.java) | history.L08.entry — Both routes reach the same subscription benefit |
