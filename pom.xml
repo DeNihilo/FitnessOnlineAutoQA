@@ -111,6 +111,30 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Separate opt-in suite. Never inherit the account lifecycle of Android*Test. -->
+        <profile>
+            <id>autoweight</id>
+            <properties>
+                <skip.mobile.tests>false</skip.mobile.tests>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/AutoWeightSuite.java</include>
+                            </includes>
+                            <systemPropertyVariables>
+                                <aw.enabled>true</aw.enabled>
+                                <junit.jupiter.execution.parallel.enabled>false</junit.jupiter.execution.parallel.enabled>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 
 </project>
