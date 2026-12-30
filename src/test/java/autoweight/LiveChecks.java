@@ -34,7 +34,7 @@ final class LiveChecks {
                 () -> manual("progress_repeats"));
         suite.check("phone", "F03.setRing", "Set ring fills the suggested weight",
                 () -> manual("progress_count"));
-        suite.check("phone", "F06.roundtrip", "Manual 33 kg becomes 72.8 lb then 33 kg", this::roundTrip);
+        suite.check("phone", "F06.roundtrip", "Manual kg draft survives unit switches at display precision", this::roundTrip);
         suite.check("phone", "A04.switch", "One global switch, hide and restore unrecorded advice", this::toggle);
         suite.check("phone", "F05.linear", "1000 kg survives a saved straight plan", () -> workout(false, "1000"));
         suite.check("phone", "F05.record", "Record and reopen 1000 kg in a fresh day", () -> workout(true, "1000"));
@@ -216,18 +216,20 @@ final class LiveChecks {
         need(before.startsWith("0/") && MASS.matcher(advised).matches()
                 && visible(driver, id("repeats")).getText().equals("Repeats")
                 && !driver.findElements(text(advised + " kg")).isEmpty(), "Use a fresh kg recommendation");
+        need(Double.parseDouble(advised.replace(',', '.')) != 33.0, "Use a suggestion different from the draft");
         var input = new WorkoutExecutionPage(driver);
         try {
             input.enterWeight("33");
             assertEquals("33", visible(driver, id("value")).getText());
+            String pounds;
             try {
                 setUnits(driver,"lbs");
-                assertEquals("72.8", visible(driver,id("value")).getText());
+                pounds = visible(driver,id("value")).getText();
             } finally {
                 if (!driver.findElements(id("bottom_navigation_trainings")).isEmpty()) setUnits(driver,"kg");
             }
             assertEquals(before, visible(driver,id("count_text")).getText());
-            assertEquals(33.0,Double.parseDouble(visible(driver,id("value")).getText()),0.005);
+            WeightDisplay.assertRoundTrip("33", pounds, visible(driver,id("value")).getText());
         } catch (AssertionError failed) {
             devices.captureBeforeRestore();
             throw failed;

@@ -162,18 +162,22 @@ final class Observations {
             contains("XRpre","  Recommended","  22.5 kg","count_text 0/3");
         });
         s.check("history","H03.changedWeight","A missed set must not be described as a clean run at that weight", () -> {
-            ordered("XR1in","XRresult","XRTresult","XRHbefore","XRHedit","XRHafter","XRHwhy","HXwhy");
-            contains("XRHbefore","tv_recom 3x8x20 kg");
-            contains("XRHedit","tv_recom 3x8x30 kg");
-            contains("XRHafter","tv_recom 3x8x30 kg");
-            assertEquals("22.5",field("XR1in","value"));
-            assertEquals("7",field("XR1in","repeats"));
-            for (String frame : new String[]{"XRHwhy","HXwhy"}) {
-                contains(frame,"Why this weight","How we worked it out","Dumbbell Curtsy Lunge");
-                String reason = read(frame);
-                assertFalse(reason.contains("22.5 kg is a bit heavy for now — back to 22.5 kg")
-                        || reason.contains("Back to 22.5 kg — all sets went to plan with it"),
-                        frame + ": inconsistent explanation after 7/8 at 22.5 kg");
+            ordered("Audit80a1in","Audit80aresult","Audit80b6in","Audit80choice","Audit80bresult",
+                    "Audit80before","Audit80newbase","Audit80newbuild","Audit80newsaved","Audit80newwhy","AH80why");
+            contains("Audit80newbase","tv_recom 3x8x20 kg");
+            contains("Audit80newbuild","tv_recom 3x8x30 kg");
+            contains("Audit80newsaved","80 workout day","tv_recom 3x8x30 kg");
+            for (int i = 1; i <= 6; i++) {
+                String step = "Audit80" + (i <= 3 ? "a" : "b") + i + "in";
+                assertEquals(i == 1 ? "22.5" : "20", field(step,"value"));
+                assertEquals(i == 1 ? "7" : "8", field(step,"repeats"));
+            }
+            contains("Audit80choice","3+ more","count_text 6/3");
+            contains("Audit80before","7 of 8","next time 22.5 kg again");
+            for (String frame : new String[]{"Audit80newwhy","AH80why"}) {
+                contains(frame,"Weight next time","Dumbbell Curtsy Lunge","7 of 8","8, 8, 8, 8, 8 at 20 kg");
+                assertFalse(read(frame).contains("Back to 22.5 kg — all sets went to plan with it"),
+                        frame + ": the only set at 22.5 kg was 7/8");
             }
         });
         s.check("history","Q08.resume","Resume two successive transitions with one correctly named prompt each", () -> {
@@ -649,13 +653,25 @@ final class Observations {
             assertEquals("33 kg x 10 reps", field("ManualFact","tv_info"));
         });
         for (String[] row : new String[][]{{"N33","Nblb2","B33"},{"Re33","Re72","ReBack"}}) {
-            s.check("history", "F04." + row[0], "33 kg to 72.8 lb and back to 33 kg", () -> {
+            s.check("history", "F04." + row[0], "Retain the manual equivalent of 33 kg instead of adopting the 60 kg suggestion", () -> {
                 contains(row[0], "60 kg", "title 2/4");
                 assertEquals("33", field(row[0],"value"));
-                assertEquals("72.8", field(row[1],"value"));
-                assertEquals(33.0, Double.parseDouble(field(row[2],"value")), 0.005);
+                WeightDisplay.assertRoundTrip("33", field(row[1],"value"), field(row[2],"value"));
             });
         }
+        s.check("history","F04.stability","Three unit switches and a page change do not accumulate drift", () -> {
+            ordered("AF81entered","AF81pounds0","AF81return0","AF81pounds1","AF81return1",
+                    "AF81pounds2","AF81return2","AF81again");
+            contains("AF81entered","40 kg","title 2/4");
+            assertEquals("33", field("AF81entered","value"));
+            String first = field("AF81return0","value");
+            for (int i = 0; i < 3; i++) {
+                String kg = field("AF81return" + i,"value");
+                WeightDisplay.assertRoundTrip("33", field("AF81pounds" + i,"value"), kg);
+                assertEquals(first, kg);
+            }
+            assertEquals(first, field("AF81again","value"));
+        });
         s.check("history", "F06.conversion", "21.25 kg, 20 kg and 225 lb", () -> {
             for (String[] pair : new String[][]{{"FracKg","21.25 kg"},{"FracLb","46.8 lbs"},
                     {"Twenty","20 kg"},{"twentyLb","44.1 lbs"},{"lb225","225 lbs"},{"kg225","102.06 kg"}})
