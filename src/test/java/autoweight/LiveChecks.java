@@ -1,0 +1,432 @@
+package autoweight;
+
+import io.appium.java_client.AppiumBy;
+import io.appium.java_client.android.AndroidDriver;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.WebDriverWait;
+import org.opentest4j.TestAbortedException;
+import pages.android.*;
+import utils.AndroidConfig;
+
+import java.time.Duration;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class LiveChecks {
+    private final Devices devices;
+    private static final Pattern PLACEHOLDERS = Pattern.compile("\\{(?:W|P|L|U[123])}|%(?:[0-9]+\\$)?s");
+    private static final Pattern MASS = Pattern.compile("^[0-9]+(?:[.,][0-9]+)?$");
+
+    LiveChecks(Devices devices) { this.devices = devices; }
+
+    void register(AutoWeightSuite suite) {
+        suite.check("phone", "L01.exercise", "No unresolved weight placeholders", this::exerciseLabels);
+        suite.check("phone", "F02.position", "Correct caption and input for this stage", this::position);
+        suite.check("phone", "F09.explanation", "Exercise, reason, calculation and dismissal", this::sheet);
+        suite.check("wear", "W02.values", "Weight, reps and set count on watch", this::watchValues);
+        suite.check("pair", "W07.current", "Same kg, reps and counter before the next set", this::sameCurrent);
+        suite.check("phone", "K13.steps", "Four recommended steps, current field and explanation", this::steps);
+        suite.check("phone", "F03.manual", "Repetition shortcut preserves a typed weight", this::manual);
+        suite.check("phone", "F06.roundtrip", "Manual 33 kg becomes 72.8 lb then 33 kg", this::roundTrip);
+        suite.check("phone", "A04.switch", "One global switch, hide and restore unrecorded advice", this::toggle);
+        suite.check("phone", "F05.linear", "1000 kg survives a saved straight plan", () -> workout(false, "1000"));
+        suite.check("phone", "F05.record", "Record and reopen 1000 kg in a fresh day", () -> workout(true, "1000"));
+        for (int[] reps : new int[][]{{9},{10,9},{10,8},{10,10,8},{10,10,7}}) {
+            String label = java.util.Arrays.stream(reps).mapToObj(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining("-"));
+            suite.check("phone", "K06.series-" + label, "Check next dumbbell weight for " + label,
+                    () -> workout(true, "20", reps));
+        }
+    }
+
+    private static By id(String name) { return AppiumBy.id(AndroidConfig.APP_PACKAGE + ":id/" + name); }
+    private static By text(String label) { return By.xpath("//*[@text='" + label + "']"); }
+    private static WebElement visible(AndroidDriver driver, By locator) {
+        return new WebDriverWait(driver, Duration.ofSeconds(8))
+                .until(ExpectedConditions.visibilityOfElementLocated(locator));
+    }
+    private static void need(boolean present, String prerequisite) {
+        if (!present) throw new TestAbortedException(prerequisite);
+    }
+
+    private AndroidDriver exercise() throws Exception {
+        AndroidDriver driver = devices.phone();
+        need(!driver.findElements(id("count_text")).isEmpty(), "Open the exercise and expose the set counter");
+        return driver;
+    }
+
+    private void exerciseLabels() throws Exception {
+        AndroidDriver driver = exercise();
+        need(!driver.findElements(id("repeats_text")).isEmpty(), "Expose the repetitions");
+        assertFalse(PLACEHOLDERS.matcher(driver.getPageSource()).find(), "Unresolved placeholder");
+    }
+
+    private void position() throws Exception {
+        var driver = exercise();
+        String[] progress = visible(driver, id("count_text")).getText().split("/");
+        boolean finished = Integer.parseInt(progress[0]) >= Integer.parseInt(progress[1]);
+        boolean outside = visible(driver, id("begin_timer")).getText().equals("Begin");
+        boolean forecast = finished || (outside && !progress[0].equals("0"));
+        need(!driver.findElements(By.xpath("//*[@text='Next time' or @text='Recommended']")).isEmpty(),
+                "English, eligible exercise with a visible advice card");
+        assertEquals(1, driver.findElements(text(forecast ? "Next time" : "Recommended")).size());
+        assertTrue(driver.findElements(text(forecast ? "Recommended" : "Next time")).isEmpty());
+        if (forecast) {
+            need(!driver.findElements(id("value")).isEmpty(), "Expose the unedited input");
+            assertFalse(MASS.matcher(visible(driver, id("value")).getText()).matches(), "Forecast prefilled");
+        }
+    }
+
+    private void sheet() throws Exception {
+        var driver = exercise();
+        var rows = driver.findElements(By.xpath("//*[@text='Recommended' or @text='Next time']"));
+        need(rows.size() == 1, "English single weight card");
+        By heading = By.xpath("//*[@text='Why this weight' or @text='Why these weights']");
+        var titles = driver.findElements(id("title")).stream().map(WebElement::getText)
+                .filter(t -> !t.matches("[0-9]+/[0-9]+ .*") && !t.startsWith("See how")).toList();
+        rows.get(0).click();
+        try {
+            String label = visible(driver, heading).getText();
+            if (label.equals("Why these weights")) assertTrue(driver.getPageSource().contains("Steps:"));
+            if (!titles.isEmpty()) assertTrue(titles.stream().anyMatch(t -> !t.isBlank() && !t.contains("'")
+                    && !driver.findElements(text(t)).isEmpty()), "Exercise title missing");
+            assertTrue(driver.getPageSource().contains("How we worked it out"), "Calculation missing");
+            assertFalse(PLACEHOLDERS.matcher(driver.getPageSource()).find());
+        } finally {
+            if (!driver.findElements(heading).isEmpty()) driver.navigate().back();
+            visible(driver, id("count_text"));
+        }
+    }
+
+    private void watchValues() throws Exception {
+        String watch = devices.watch();
+        need(watch.matches("(?s).*\\b(?:kg|lbs)\\b.*"), "Show a weighted Wear exercise in English");
+        assertTrue(Pattern.compile("(?m)^\\d+/\\d+$").matcher(watch).find(), "Missing counter");
+        assertTrue(watch.contains("reps"), "Missing repetitions");
+        assertFalse(PLACEHOLDERS.matcher(watch).find());
+    }
+
+    private void sameCurrent() throws Exception {
+        var driver = exercise();
+        String counter = visible(driver, id("count_text")).getText();
+        String weight = visible(driver, id("value")).getText();
+        String reps = visible(driver, id("repeats_text")).getText();
+        need(MASS.matcher(weight).matches() && !driver.findElements(text("Recommended")).isEmpty(),
+                "Unedited kg recommendation required");
+        String watch = devices.watch();
+        need(watch.contains("kg"), "Open same kg card on Wear");
+        assertTrue(watch.lines().anyMatch(weight::equals), "Wear weight differs");
+        assertTrue(watch.lines().anyMatch(reps::equals), "Wear reps differ");
+        assertTrue(watch.lines().anyMatch(counter::equals), "Wear set count differs");
+        assertEquals(counter, visible(driver, id("count_text")).getText());
+    }
+
+    private void steps() throws Exception {
+        var driver = exercise();
+        String[] progress = visible(driver, id("count_text")).getText().split("/");
+        int done = Integer.parseInt(progress[0]);
+        need(progress[1].equals("4") && done < 4, "Unfinished 4-step pyramid");
+        String current = visible(driver, id("value")).getText();
+        need(MASS.matcher(current).matches(), "Unedited kg field required");
+        visible(driver, text("Recommended")).click();
+        By heading = By.xpath("//*[@text='Why this weight' or @text='Why these weights']");
+        try {
+            need(visible(driver, heading).getText().equals("Why these weights"), "Pyramid required");
+            String steps = visible(driver, By.xpath("//*[starts-with(@text,'Steps: ')]")).getText();
+            String[] weights = steps.replace("Steps: ", "").replace(" kg", "").split(" · ");
+            assertEquals(4, weights.length);
+            assertEquals(current, weights[done]);
+        } finally {
+            if (!driver.findElements(heading).isEmpty()) driver.navigate().back();
+            visible(driver, id("count_text"));
+        }
+    }
+
+    private void manual() throws Exception {
+        need("yes".equals(System.getenv("AW_DRAFT")), "Requires disposable unedited QA form");
+        var driver = exercise();
+        String before = visible(driver, id("count_text")).getText();
+        String advised = visible(driver, id("value")).getText();
+        String expectedReps = visible(driver, id("repeats_text")).getText();
+        need(before.startsWith("0/") && MASS.matcher(advised).matches() && !advised.equals("33")
+                && visible(driver, id("repeats")).getText().equals("Repeats")
+                && !driver.findElements(text(advised + " kg")).isEmpty(), "Fresh kg input required");
+        var input = new WorkoutExecutionPage(driver);
+        try {
+            input.enterWeight("33");
+            assertEquals("33", visible(driver, id("value")).getText());
+            visible(driver, id("progress_repeats")).click();
+            new WebDriverWait(driver, Duration.ofSeconds(5)).until(d ->
+                    d.findElement(id("repeats")).getText().equals(expectedReps));
+            assertEquals("33", visible(driver, id("value")).getText());
+        } catch (AssertionError failed) {
+            devices.captureBeforeRestore();
+            throw failed;
+        } finally {
+            input.enterRepeats("");
+            input.enterWeight(advised);
+            assertEquals(before, visible(driver, id("count_text")).getText());
+        }
+    }
+
+    private void setUnits(AndroidDriver driver, String units) {
+        visible(driver, id("bottom_navigation_more")).click();
+        var wait = new WebDriverWait(driver,Duration.ofSeconds(8));
+        wait.until(d -> !d.findElements(id("item_settings")).isEmpty()
+                || !d.findElements(id("item_metrics")).isEmpty() || !d.findElements(id("item_language")).isEmpty());
+        if (!driver.findElements(id("item_settings")).isEmpty()) visible(driver,id("item_settings")).click();
+        wait.until(d -> !d.findElements(id("item_metrics")).isEmpty() || !d.findElements(id("item_language")).isEmpty());
+        if (driver.findElements(id("item_metrics")).isEmpty()) {
+            var size = driver.manage().window().getSize();
+            driver.executeScript("mobile: scrollGesture", java.util.Map.of("left", size.width/5,
+                    "top", size.height/3, "width", size.width/2, "height", size.height/2,
+                    "direction", "up", "percent", 1.0));
+        }
+        visible(driver,id("item_metrics")).click();
+        visible(driver,text(units)).click();
+        visible(driver,text("lbs"));
+        driver.navigate().back();
+        visible(driver,id("bottom_navigation_trainings")).click();
+        visible(driver,id("count_text"));
+        if (driver.findElements(id("value")).isEmpty()) {
+            var size = driver.manage().window().getSize();
+            driver.executeScript("mobile: scrollGesture", java.util.Map.of("left", size.width/5,
+                    "top", size.height/3, "width", size.width/2, "height", size.height/2,
+                    "direction", "down", "percent", 0.6));
+        }
+        visible(driver,id("value"));
+    }
+
+    private void roundTrip() throws Exception {
+        need("yes".equals(System.getenv("AW_UNITS")) && "yes".equals(System.getenv("AW_DRAFT")),
+                "Opt in to changing and restoring units on a disposable draft");
+        var driver = exercise();
+        String before = visible(driver, id("count_text")).getText();
+        String advised = visible(driver, id("value")).getText();
+        need(before.startsWith("0/") && MASS.matcher(advised).matches()
+                && visible(driver, id("repeats")).getText().equals("Repeats")
+                && !driver.findElements(text(advised + " kg")).isEmpty(), "Use a fresh kg recommendation");
+        var input = new WorkoutExecutionPage(driver);
+        try {
+            input.enterWeight("33");
+            assertEquals("33", visible(driver, id("value")).getText());
+            try {
+                setUnits(driver,"lbs");
+                assertEquals("72.8", visible(driver,id("value")).getText());
+            } finally {
+                if (!driver.findElements(id("bottom_navigation_trainings")).isEmpty()) setUnits(driver,"kg");
+            }
+            assertEquals(before, visible(driver,id("count_text")).getText());
+            assertEquals(33.0,Double.parseDouble(visible(driver,id("value")).getText()),0.005);
+        } catch (AssertionError failed) {
+            devices.captureBeforeRestore();
+            throw failed;
+        } finally {
+            if (!driver.findElements(text(advised + " kg")).isEmpty()) input.enterWeight(advised);
+        }
+    }
+
+    private void settings(AndroidDriver driver, String item) {
+        visible(driver, id("bottom_navigation_more")).click();
+        new WebDriverWait(driver, Duration.ofSeconds(8)).until(d ->
+                !d.findElements(id("item_settings")).isEmpty() || !d.findElements(id("item_metrics")).isEmpty()
+                        || !d.findElements(id("item_language")).isEmpty());
+        if (!driver.findElements(id("item_settings")).isEmpty()) visible(driver,id("item_settings")).click();
+        var size = driver.manage().window().getSize();
+        new WebDriverWait(driver, Duration.ofSeconds(6)).until(d -> {
+            if (!d.findElements(text(item)).isEmpty()) return true;
+            driver.executeScript("mobile: scrollGesture", java.util.Map.of("left", size.width/5,
+                    "top", size.height/3, "width", size.width/2, "height", size.height/2,
+                    "direction", "down", "percent", 0.8));
+            return false;
+        });
+    }
+
+    private void switchTo(AndroidDriver driver, boolean enabled) {
+        By option = text("AutoWeight");
+        WebElement widget = visible(driver, option);
+        assertEquals(1, driver.findElements(option).size());
+        assertEquals("true", widget.getAttribute("checkable"));
+        if (Boolean.toString(!enabled).equals(widget.getAttribute("checked"))) {
+            widget.click();
+        }
+        new WebDriverWait(driver, Duration.ofSeconds(6)).until(d ->
+                Boolean.toString(enabled).equals(d.findElement(option).getAttribute("checked")));
+    }
+
+    private void toggle() throws Exception {
+        need("yes".equals(System.getenv("AW_TOGGLE")), "Opt in to changing and restoring AutoWeight");
+        var driver = exercise();
+        String count = visible(driver, id("count_text")).getText();
+        need(count.startsWith("0/") && !driver.findElements(text("Recommended")).isEmpty(),
+                "Requires fresh test exercise with advice enabled");
+        assertTrue(driver.findElements(id("switchSettingsItem")).isEmpty());
+        settings(driver, "AutoWeight");
+        try {
+            need("true".equals(visible(driver, text("AutoWeight")).getAttribute("checked")),
+                    "Open a subscribed profile with AutoWeight enabled");
+            try {
+                switchTo(driver, false);
+                visible(driver, id("bottom_navigation_trainings")).click();
+                assertEquals(count, visible(driver, id("count_text")).getText());
+                new WebDriverWait(driver, Duration.ofSeconds(6)).until(
+                        ExpectedConditions.invisibilityOfElementLocated(text("Recommended")));
+            } finally {
+                if (driver.findElements(text("AutoWeight")).isEmpty()) settings(driver, "AutoWeight");
+                switchTo(driver, true);
+            }
+        } finally {
+            visible(driver, id("bottom_navigation_trainings")).click();
+        }
+        visible(driver, text("Recommended"));
+        assertEquals(count, visible(driver, id("count_text")).getText());
+    }
+
+    private void workout(boolean record, String plan, int... reps) throws Exception {
+        boolean series = reps.length > 0;
+        String sets = series ? "4" : "3";
+        if (record) need("yes".equals(System.getenv("AW_RECORD")), "Opt in to creating training history");
+        String program = Devices.required("AW_PROGRAM");
+        need(program.startsWith("My programFO95") && program.matches("[A-Za-z0-9 ]+"),
+                "Reserved QA program required");
+        var driver = devices.phone();
+        need(!driver.findElements(text(program)).isEmpty() && !driver.findElements(id("sort_text")).isEmpty(),
+                "Open top of the test program day list");
+        var days = new WorkoutDaysPage(driver);
+        var editor = new WorkoutDayEditorPage(driver);
+        String name = "FO95" + UUID.randomUUID().toString().substring(0, 7);
+        days.addWorkoutDay();
+        editor.enterWorkoutDayName(name);
+        if (driver.isKeyboardShown()) driver.hideKeyboard();
+        editor.openExerciseSelection();
+        var exercises = new ExerciseSelectionPage(driver);
+        if (series) {
+            exercises.openChestExercises();
+            var checks = new WebDriverWait(driver, Duration.ofSeconds(8))
+                    .until(ExpectedConditions.numberOfElementsToBeMoreThan(id("checkBoxSelected"), 1));
+            checks.get(1).click();
+            exercises.addSelectedExercises();
+        } else exercises.addFirstChestExercise();
+        visible(driver, id("tv_title")).click();
+        need(visible(driver, id("rbKg")).getText().equals("kg"), "Use English and kg");
+        new ExerciseSettingsPage(driver).configureExercise(sets, "10", plan);
+        assertTrue(visible(driver, id("tv_recom")).getText().matches(series ? "4x10x20 kg.*" : "3x10x1,?000 kg.*"), "Plan label lost magnitude");
+        editor.saveWorkoutDay();
+        visible(driver, id("tv_day"));
+        var size = driver.manage().window().getSize();
+        var gesture = java.util.Map.of("left", size.width/5, "top", size.height/3,
+                "width", size.width/2, "height", size.height/2, "direction", "down", "percent", 0.9);
+        new WebDriverWait(driver, Duration.ofSeconds(25)).until(d -> {
+            if (!d.findElements(text(name)).isEmpty()) return true;
+            driver.executeScript("mobile: scrollGesture", gesture);
+            return false;
+        });
+        days.openWorkoutDay(name);
+        var details = new WorkoutDayDetailsPage(driver);
+        assertEquals(name, details.getWorkoutDayTitle());
+        details.openWorkoutDayEditor();
+        visible(driver, id("tv_title")).click();
+        assertEquals(plan, visible(driver, id("etWeight")).getText());
+        driver.navigate().back();
+        visible(driver, id("et_name"));
+        driver.navigate().back();
+        visible(driver, id("day_title"));
+        if (record) recordWorkout(driver, name, details, reps);
+        else driver.navigate().back();
+        visible(driver, id("tv_day"));
+        new WebDriverWait(driver, Duration.ofSeconds(25)).until(d -> {
+            if (!d.findElements(text(program)).isEmpty()) return true;
+            driver.executeScript("mobile: scrollGesture", java.util.Map.of("left", size.width/5,
+                    "top", size.height/3, "width", size.width/2, "height", size.height/2,
+                    "direction", "up", "percent", 0.9));
+            return false;
+        });
+    }
+
+    private void recordWorkout(AndroidDriver driver, String name, WorkoutDayDetailsPage day, int[] reps) {
+        assertEquals(name, day.getWorkoutDayTitle());
+        day.beginWorkout();
+        var wait = new WebDriverWait(driver, Duration.ofSeconds(18));
+        wait.until(d -> {
+            if (driver.getCurrentPackage().endsWith("permissioncontroller")) {
+                driver.navigate().back();
+                return false;
+            }
+            if (!d.findElements(id("btn_begin")).isEmpty()) d.findElement(id("btn_begin")).click();
+            return !d.findElements(id("count_text")).isEmpty();
+        });
+        assertEquals(reps.length == 0 ? "0/3" : "0/4", visible(driver, id("count_text")).getText());
+        var size = driver.manage().window().getSize();
+        var scroll = java.util.Map.of("left", size.width/5, "top", size.height/3,
+                "width", size.width/2, "height", size.height/2, "direction", "down", "percent", 0.6);
+        driver.executeScript("mobile: scrollGesture", scroll);
+        var page = new WorkoutExecutionPage(driver);
+        if (reps.length == 0) recordThousand(driver, page, wait, scroll);
+        else series(driver, page, wait, reps);
+        driver.navigate().back();
+        assertEquals(name, day.getWorkoutDayTitle());
+        visible(driver, id("finish_button")).click();
+        page.finishWorkout();
+        var report = new WorkoutReportPage(driver);
+        assertEquals(name, report.getWorkoutDayName());
+        driver.navigate().back();
+        wait.until(d -> !d.findElements(id("day_title")).isEmpty() || !d.findElements(id("tv_day")).isEmpty());
+        if (!driver.findElements(id("day_title")).isEmpty()) driver.navigate().back();
+    }
+
+    private void recordThousand(AndroidDriver driver, WorkoutExecutionPage page, WebDriverWait wait,
+                                 java.util.Map<String, ?> scroll) {
+        page.enterWeight("1000");
+        page.enterRepeats("10");
+        assertEquals("1000", visible(driver, id("value")).getText());
+        assertEquals("10", visible(driver, id("repeats")).getText());
+        page.addSet();
+        wait.until(ExpectedConditions.textToBe(id("count_text"), "1/3"));
+        driver.executeScript("mobile: scrollGesture", scroll);
+        WebElement row = visible(driver, id("tv_info"));
+        assertTrue(row.getText().matches("1,?000 kg x 10 reps"), "Unexpected recorded set");
+        driver.executeScript("mobile: longClickGesture", java.util.Map.of("elementId",
+                ((org.openqa.selenium.remote.RemoteWebElement)row).getId()));
+        visible(driver, text("Edit")).click();
+        visible(driver, text("Set editing"));
+        assertEquals("1000", visible(driver, id("value")).getText());
+        visible(driver, id("cancel")).click();
+        visible(driver, id("count_text"));
+    }
+
+    private void series(AndroidDriver driver, WorkoutExecutionPage page, WebDriverWait wait, int[] reps) {
+        String offered = visible(driver, id("value")).getText();
+        need(MASS.matcher(offered).matches() && !driver.findElements(text("Recommended")).isEmpty()
+                && !driver.findElements(text(offered + " kg")).isEmpty(), "Requires a fresh kg recommendation");
+        double initial = Double.parseDouble(offered);
+        need(initial >= 10 && initial <= 40, "Choose a prepared day away from equipment limits");
+        for (int i = 0; i < reps.length; i++) {
+            assertEquals(offered, visible(driver, id("value")).getText(), "Changed before a missed rep");
+            page.enterRepeats(String.valueOf(reps[i]));
+            assertEquals(offered, visible(driver, id("value")).getText(), "Unexpected weight before add");
+            page.addSet();
+            wait.until(ExpectedConditions.textToBe(id("count_text"), (i+1) + "/4"));
+            wait.until(ExpectedConditions.visibilityOfElementLocated(id("timer_start_click")));
+            String fact = offered + " kg x " + reps[i] + " reps";
+            wait.until(ExpectedConditions.textToBe(id("tv_info"), fact));
+            if (i + 1 < reps.length) {
+                visible(driver, id("timer_start_click")).click();
+                wait.until(ExpectedConditions.invisibilityOfElementLocated(id("timer_start_click")));
+            }
+        }
+        // Verify the visible explanation has caught up with this set before reading the decision.
+        visible(driver, text("Recommended")).click();
+        visible(driver, text("Why this weight"));
+        String last = reps[reps.length - 1] + " of 10";
+        assertTrue(driver.getPageSource().contains(last), "Missing last repetition count");
+        driver.navigate().back();
+        double next = Double.parseDouble(visible(driver, id("value")).getText());
+        boolean drop = 10 - reps[reps.length - 1] >= reps.length;
+        if (drop) assertTrue(next < initial && next >= initial * 0.75, "Unexpected drop " + initial + " to " + next);
+        else assertEquals(initial, next, 0.005);
+    }
+}

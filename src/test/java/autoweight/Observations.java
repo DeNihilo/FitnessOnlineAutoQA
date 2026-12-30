@@ -1,0 +1,396 @@
+package autoweight;
+
+import org.opentest4j.TestAbortedException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Assertions on time-ordered, redacted field exports. These never drive a device. */
+final class Observations {
+    private String read(String name) throws Exception {
+        var path = Path.of(Devices.required("AW_OBSERVATIONS"), name + ".txt");
+        if (!Files.isRegularFile(path)) throw new TestAbortedException("Missing observation " + name);
+        return Files.readString(path).replace('\u00a0', ' ');
+    }
+
+    private String field(String frame, String name) throws Exception {
+        var match = Pattern.compile("(?m)^\\d+,\\d+ " + name + " (.+?)\\*?$").matcher(read(frame));
+        assertTrue(match.find(), frame + " missing " + name);
+        return match.group(1);
+    }
+
+    private void contains(String frame, String... values) throws Exception {
+        String data = read(frame);
+        for (String value : values) assertTrue(data.contains(value), frame + " missing " + value);
+    }
+
+    private void adjustment(String frame, int[] reps, int initial, int next) throws Exception {
+        String prefix = frame.substring(0, frame.length() - 1);
+        for (int i = 1; i <= reps.length; i++) {
+            String step = prefix + i;
+            assertEquals(i + "/4", field(step, "count_text"));
+            assertEquals(initial + " kg x " + reps[i-1] + " reps", field(step, "tv_info"));
+        }
+        assertEquals(String.valueOf(next), field(frame, "value"));
+        contains(frame, "  " + next + " kg\n", "  Recommended");
+        contains(prefix + "mid", "  " + next + " kg\n", "How we worked it out");
+    }
+
+    /** Sample the chip background around its exported label, excluding the white glyphs. */
+    private void chip(String frame, String symbol) throws Exception {
+        Path png = Path.of(Devices.required("AW_OBSERVATIONS"), frame + ".png");
+        if (!Files.isRegularFile(png)) throw new TestAbortedException("Missing advice screenshot");
+        var point = Pattern.compile("(?m)^(\\d+),(\\d+)  " + symbol).matcher(read(frame));
+        assertTrue(point.find(), "Missing change indicator");
+        var image = javax.imageio.ImageIO.read(png.toFile());
+        int x = Integer.parseInt(point.group(1)), y = Integer.parseInt(point.group(2));
+        int radius = image.getWidth() / 64;
+        var colors = new java.util.HashMap<Integer,Integer>();
+        for (int i = x-radius; i <= x+radius; i++) {
+            for (int j = y-radius; j <= y+radius; j++) {
+                int rgb = image.getRGB(i,j);
+                colors.merge(rgb, 1, Integer::sum);
+            }
+        }
+        var mode = new java.awt.Color(java.util.Collections.max(colors.entrySet(),
+                java.util.Map.Entry.comparingByValue()).getKey());
+        int r = mode.getRed(), g = mode.getGreen(), b = mode.getBlue();
+        String actual = frame + " " + symbol + " rgb(" + r + "," + g + "," + b + ")";
+        switch (symbol) {
+            case "↑" -> assertTrue(g > r + 20 && b > r + 20, actual);
+            case "↓" -> assertTrue(r > g + 20 && r > b + 10, actual);
+            case "=" -> assertTrue(Math.abs(g-r) < 20 && Math.abs(b-r) < 20, actual);
+            default -> fail("Unsupported indicator");
+        }
+    }
+
+    void register(AutoWeightSuite s) {
+        s.check("history","H11.manual","The actual set can differ from its advice", () -> {
+            ordered("Manual10","ManualFact");
+            contains("Manual10","  60 kg","value 33*","repeats 10*");
+            assertEquals("33 kg x 10 reps",field("ManualFact","tv_info"));
+        });
+        s.check("history","H12.edit","One edited value survives with the same counter", () -> {
+            ordered("S4confirm","H12before","H12after","rm4p");
+            contains("S4confirm","count_text 4/3");
+            contains("H12before","title Set editing","value 17*","repeats 9*");
+            contains("H12after","count_text 4/3");
+            assertEquals("17 kg x 9 reps",field("H12after","tv_info"));
+            assertEquals(1, read("H12after").lines().filter(x -> x.contains("17 kg x 9 reps")).count());
+            contains("rm4p","count_text 3/3");
+        });
+        s.check("history","K02.band","No weight or advice on banded row", () -> {
+            ordered("band0","band2","band3");
+            for (String f : new String[]{"band0","band2"}) {
+                contains(f,"banded row");
+                for (String marker : new String[]{"  Recommended","  Next time"," value "})
+                    assertFalse(read(f).contains(marker), marker);
+            }
+            contains("band2","count_text 2/3");
+            contains("band3","Finish workout?");
+        });
+        s.check("history","K04.growth","Growth follows two completed days", () ->
+                contains("W3why","  16 kg","↑ +1 kg","15 kg mastered","Two workouts in a row"));
+        s.check("history","K07.hold","No immediate increase after overshoot or a reduction", () -> {
+            contains("Wchosen","26 kg x 12 reps","value 25*");
+            contains("Q12A1","25 kg x 7 reps","value 22.5*","count_text 1/3");
+            contains("Q12A2","value 22.5*","count_text 2/3");
+        });
+        s.check("history","K12.bar","Bar weight converts in both units", () -> {
+            contains("FracKg","including the 8 kg bar","21.25 kg");
+            contains("FracLb","including the 17.6 lbs bar","46.8 lbs");
+        });
+        s.check("history","K16.partner","Distinct partner counters and recommendations", () -> {
+            contains("SSday","3x8x22 kg","3x8x15 kg");
+            contains("SS01","title 2/4","count_text 1/3","value 20*","22 kg x 7 reps");
+            contains("SS11","title 3/4","count_text 1/3","value 15*","15 kg x 8 reps");
+            contains("SS22","title 2/4","count_text 2/3");
+            contains("SS32","title 3/4","count_text 2/3");
+        });
+        s.check("history","Q10.three","Three answers with corresponding forecasts", () -> {
+            contains("MCBcheck","Your answer: at my limit","  25 kg");
+            contains("MCCcheck","Your answer: 1–2 more","  25 kg");
+            contains("MDCcheck","Your answer: 3+ more","  27.5 kg");
+        });
+        s.check("history","Q11.delay","Prompt present after 16 seconds and reopened", () -> {
+            assertTrue(ordered("SS53","SSquestion").toSeconds() >= 16);
+            ordered("SSquestion","SSDpre","S3ask");
+            for (String f : new String[]{"SSquestion","S3ask"}) contains(f,"How many more","Last set, 15 kg");
+        });
+        s.check("history","F10.up","Teal increase inside sheet", () -> chip("W3why","↑"));
+        s.check("history","F10.down","Pink reduction inside sheet", () -> chip("H1mid","↓"));
+        s.check("history","F10.steady","Neutral hold inside sheet", () -> chip("H2mid","="));
+        s.check("history", "K06.first9", "20 to 18 kg", () -> adjustment("H11", new int[]{9}, 20, 18));
+        s.check("history", "K06.second9", "Hold 14 kg", () -> adjustment("H22", new int[]{10,9}, 14, 14));
+        s.check("history", "K06.second8", "20 to 18 kg", () -> adjustment("H32", new int[]{10,8}, 20, 18));
+        s.check("history", "K06.third8", "Hold 12 kg", () -> adjustment("H43", new int[]{10,10,8}, 12, 12));
+        s.check("history", "K06.third7", "20 to 18 kg", () -> adjustment("J13", new int[]{10,10,7}, 20, 18));
+        s.check("history", "T04.intermediate", "150, 150, 180, then 150 seconds", () -> {
+            adjustment("J23", new int[]{12,12,10}, 20, 20);
+            for (String frame : new String[]{"J21","J22","J2last4"}) assertEquals("2:30", field(frame,"timer_text"));
+            assertEquals("3:00", field("J23","timer_text"));
+        });
+        s.check("history", "H01.new", "3x10 at 25 kg, first-time reason", () -> {
+            contains("Nday", "3x10x25 kg");
+            contains("Nwhy", "25 kg", "First time", "no history");
+            assertEquals("25", field("Nnewpre", "value"));
+            assertFalse(read("Nnewpre").contains(" tv_info "));
+        });
+        s.check("history", "F02.forecast", "Next time only after completion or exit", () -> {
+            for (String frame : new String[]{"Nbefore","Nnew1","XpA2"}) contains(frame, "  Recommended", "25 kg");
+            for (String frame : new String[]{"Nout","XpAf3"}) {
+                contains(frame, "  Next time", "25 kg");
+                assertEquals("Kilograms", field(frame, "value"));
+            }
+        });
+        s.check("history", "F03.blur", "Clear and blur does not refill", () ->
+                assertEquals("Kilograms", field("XpAcleared", "value")));
+        s.check("history", "F03.ring", "Manual weight survives filling repetitions", () -> {
+            assertEquals("33", field("Manual33", "value"));
+            assertEquals("10", field("ManualTap", "repeats"));
+            assertEquals("33", field("ManualTap", "value"));
+        });
+        s.check("history", "F03.keyboard", "Manual set saved as entered", () -> {
+            assertEquals("33", field("Manual10", "value"));
+            assertEquals("33 kg x 10 reps", field("ManualFact","tv_info"));
+        });
+        for (String[] row : new String[][]{{"N33","Nblb2","B33"},{"Re33","Re72","ReBack"}}) {
+            s.check("history", "F04." + row[0], "33 kg to 72.8 lb and back to 33 kg", () -> {
+                contains(row[0], "60 kg", "title 2/4");
+                assertEquals("33", field(row[0],"value"));
+                assertEquals("72.8", field(row[1],"value"));
+                assertEquals(33.0, Double.parseDouble(field(row[2],"value")), 0.005);
+            });
+        }
+        s.check("history", "F06.conversion", "21.25 kg, 20 kg and 225 lb", () -> {
+            for (String[] pair : new String[][]{{"FracKg","21.25 kg"},{"FracLb","46.8 lbs"},
+                    {"Twenty","20 kg"},{"twentyLb","44.1 lbs"},{"lb225","225 lbs"},{"kg225","102.06 kg"}})
+                assertEquals(pair[1] + " x 10 reps", field(pair[0],"tv_info"));
+        });
+        s.check("history", "F07.comment", "Comment only preserves 21.25 kg", () -> {
+            contains("commentbefore", "comment QA95");
+            assertEquals("21.25 kg x 10 reps", field("commentKg","tv_info"));
+            assertEquals("20 kg x 10 reps", field("Twenty","tv_info"));
+        });
+        s.check("history", "T02.final", "90 seconds despite a 60-second plan", () -> {
+            contains("Hedit0","numberpicker_input 01","numberpicker_input 00");
+            contains("H1init","Rest between sets","1.5 min","+30 sec");
+            contains("H1last4","count_text 4/4","timer_text 1:30","+30 sec");
+        });
+        s.check("history", "T07.rounds", "Only the second partner starts rest", () -> {
+            for (int i = 0; i < 6; i++) {
+                String frame = "SS" + i + "end";
+                assertEquals((i / 2 + 1) + "/3", field(frame,"count_text"));
+                assertEquals(i % 2 == 1, read(frame).contains("timer_start_click"), frame);
+            }
+        });
+        for (String q : new String[]{"W21question", "W23question", "SSquestion"}) {
+            s.check("history", "Q01." + q, "Last set and three answer options", () -> {
+                boolean first = q.startsWith("W21");
+                contains(q, first ? "30-degree" : "45-degree", "bench press",
+                        first ? "Last set, 22 kg" : "Last set, 15 kg", "  None","  1–2 more","  3 or more");
+            });
+        }
+        s.check("history", "Q03.extra", "Adding a fourth set preserves the previous answer", () -> {
+            contains("S4added","count_text 4/3","Your answer: 1–2 more");
+            assertFalse(read("S4added").contains("How many more"));
+        });
+        s.check("history", "X06.change", "Extra answer changed and final test set removed", () -> {
+            contains("S4confirm","count_text 4/3","Your answer: 3+ more");
+            contains("H12after","17 kg x 9 reps");
+            contains("rm4p","count_text 3/3");
+            assertFalse(read("rm4p").contains("17 kg x 9 reps"));
+        });
+        s.check("history", "H07.reports", "Two separate results and totals", () -> {
+            contains("Nresult","5 workout day","110 reps of the expected 150 reps");
+            contains("Xresult","5 workout day","40 reps of the expected 150 reps");
+            assertNotEquals(field("Nresult","time"), field("Xresult","time"));
+        });
+        s.check("history", "W13.phone", "Four sequential removals", () -> {
+            for (int i = 4; i > 0; i--) assertEquals((i - 1) + "/3", field("matched" + i + "p","count_text"));
+        });
+        s.check("history","K13.rising","12/10/8/6 plan, four ascending loading steps", () -> {
+            contains("P7day","12x12 kg - 10x14 kg - 8x16 kg - 6x18 kg");
+            contains("P7sheet","Steps: 16 · 18 · 20 · 22 kg");
+            pyramid("P7", new int[]{11,10,8,6}, new int[]{16,16,18,20});
+        });
+        s.check("history","K13.falling","6/8/10/12 plan with decreasing load", () -> {
+            contains("P8day","6x18 kg - 8x16 kg - 10x14 kg - 12x12 kg");
+            contains("P8sheet","Steps: 22 · 20 · 18 · 16 kg");
+            pyramid("P8", new int[]{6,7,10,12}, new int[]{22,20,18,16});
+        });
+        s.check("history","K13.mixed","Non-monotone reps are recognized", () -> {
+            contains("P9day", "12x12 kg - 10x14 kg - 8x16 kg - 10x14 kg");
+            contains("P9sheet", "each step gets its own weight");
+            contains("P9final", "Finish workout?");
+        });
+        s.check("history","K14.first","One missed rep on step one reduces remaining weights", () -> {
+            contains("P7s01","16 kg x 11 reps");
+            contains("P7why0","Steps: 16 · 16 · 18 · 20 kg");
+            contains("P7out","Steps: 16 · 18 · 20 · 22 kg");
+        });
+        s.check("history","K14.second","One missed rep on step two keeps weights", () -> {
+            contains("P8s12","20 kg x 7 reps");
+            contains("P8why1","Steps: 22 · 20 · 18 · 16 kg");
+        });
+        s.check("history","W04.duration","Three wear confirmations last about 1.5 s each", () -> {
+            String[] windows = read("SavedTiming").strip().split("\\R");
+            assertEquals(3,windows.length);
+            for (int n=0; n<windows.length; n++) {
+                String[] row=windows[n].split(" ");
+                assertTrue(row[0].endsWith(n<2 ? "q12wear.mp4" : "mdwear.mp4"));
+                double start=Double.parseDouble(row[1]), end=Double.parseDouble(row[2]);
+                assertEquals(1.5,end-start,0.2,"Visible phase " + (n+1));
+                if (n==1) assertTrue(start>Double.parseDouble(windows[0].split(" ")[2]));
+            }
+        });
+        s.check("history","T01.extra","Extended timer starts after a short set and continues at exit", () -> {
+            contains("SSA1","24 kg x 7 reps","timer_text 1:30","+30 sec");
+            ordered("SSA1","SSA3","SSAend");
+            contains("SSA3","title 1/4","count_text 3/3","timer_text 1:30");
+            contains("SSAend","title 2/4","count_text 0/3","timer_start_click");
+            assertTrue(field("SSAend","timer_text").matches("1:[12][0-9]|1:30"));
+        });
+        s.check("history","T05.badge","Extra 30 s shown in the sheet and on the timer", () -> {
+            contains("H1init","Rest between sets","1.5 min","+30 sec");
+            contains("H11","timer_text 1:30","+30 sec");
+        });
+        s.check("history","Q05.pair","Superset prompts are associated with B and C only", () -> {
+            ordered("MC4P","MCBcheck","MC5P","MCCcheck","MCfinal","MCno");
+            contains("MC4P","title 2/4","count_text 3/3");
+            contains("MC5P","title 3/4","count_text 3/3");
+            contains("MCBcheck","title 2/4","Your answer: at my limit");
+            contains("MCCcheck","title 3/4","Your answer: 1–2 more");
+            contains("MCno","title 4/4","How did the last set go?");
+        });
+        s.check("history","W04.none","Phone shows the answer for B and recalculates", () -> {
+            contains("MC4P","27.5 kg","count_text 3/3","title 2/4");
+            contains("MCBcheck","Your answer: at my limit","  25 kg","title 2/4");
+        });
+        s.check("history","W04.middle","Phone shows the answer for C and recalculates", () -> {
+            contains("MC5P","27.5 kg","count_text 3/3","title 3/4");
+            contains("MCCcheck","Your answer: 1–2 more","  25 kg","title 3/4");
+        });
+        s.check("history","Q04.manual","Manual rating remains after two questions", () -> {
+            contains("MCBcheck","Your answer: at my limit");
+            contains("MCCcheck","Your answer: 1–2 more");
+            contains("MCfinal","Finish workout?");
+            contains("MCno","How did the last set go?","title 4/4");
+        });
+        s.check("history","W02.edited","Watch edit reaches phone history", () -> {
+            contains("WD0pre","  25 kg","repeats_text 8");
+            assertEquals("26 kg x 12 reps", field("Wchosen","tv_info"));
+            contains("Q11result","108 reps of the expected 96 reps");
+        });
+        s.check("history","W04.plus","Phone shows 3+ for the third exercise", () -> {
+            contains("MD5P","count_text 3/3","title 3/4");
+            contains("MDCcheck","Your answer: 3+ more","  27.5 kg","title 3/4");
+        });
+        s.check("history","Q06.final","The prompt precedes confirmation and NO preserves the answer", () -> {
+            ordered("M15final","M15confirm","M15no","M15again","M15result");
+            contains("M15final","How many more","25 kg");
+            contains("M15confirm","Finish workout?");
+            contains("M15no","Your answer: at my limit");
+            contains("M15again","Are you sure you want to finish");
+            assertFalse(read("M15again").contains("How many more"));
+        });
+        s.check("history","Q08.return","Question remains available after resume", () -> {
+            ordered("M15ask","M15return","M15hold","M15confirm");
+            for (String frame : new String[]{"M15ask","M15return","M15hold"})
+                contains(frame,"How many more","Last set, 25 kg");
+        });
+        s.check("history","X01.phone","T2 starts from 2/3 with no survey on its first set", () -> {
+            ordered("Nresult","Xstart","Xp1pre","Xp13","Xpnext","Xresult");
+            contains("Xp1pre","title 2/4","count_text 2/3");
+            contains("Xp13","count_text 3/3");
+            contains("Xpnext","title 3/4");
+            assertFalse(read("Xpnext").contains("How many more"));
+        });
+        s.check("history","X02.sessions","Two executions within twelve hours with different answers", () -> {
+            ordered("M15no","M15result","T15open","T15first","T152","T153","T153rated","T2changed","T2result");
+            contains("M15no","Your answer: at my limit","count_text 3/3");
+            contains("T15first","count_text 4/3");
+            contains("T152","count_text 5/3");
+            contains("T153rated","Your answer: 3+ more","count_text 6/3");
+            contains("T2changed","Your answer: 1–2 more");
+            for (String frame : new String[]{"M15result","T2result"})
+                contains(frame,"15 workout day","24 reps of the expected 24 reps");
+        });
+        s.check("history","T03.compensation","Rest includes time spent on the question", () -> {
+            var elapsed = ordered("SS53","SSquestion","SSDpre");
+            contains("SSquestion","How many more");
+            assertEquals("1:00", field("SS53","timer_text"));
+            String[] time = field("SSDpre","timer_text").split(":");
+            int remaining = 60 * Integer.parseInt(time[0]) + Integer.parseInt(time[1]);
+            assertEquals(60, remaining + elapsed.toMillis() / 1000.0, 2.0);
+        });
+        s.check("history","K14.secondTwo","Two missed reps on step two reduce remaining weights", () -> {
+            contains("P9s1end","20 kg x 8 reps", "count_text 2/4");
+            contains("P9why1","Steps: 20 · 20 · 18 · 16 kg", "8 of 10");
+        });
+        for (String locale : "ru en ar de pl it pt-BR".split(" ")) {
+            s.check("history","L01.lb-" + locale, "Light theme export, 55.1 lb and resolved strings",
+                    () -> localized("light" + locale));
+        }
+        s.check("history","L01.timer", "Timer button follows in-app language", () -> {
+            assertEquals("Begin", field("en_ex", "begin_timer"));
+            var untranslated = new java.util.ArrayList<String>();
+            for (String code : "ru ar de es es-419 fr id it ja ko nl pl pt-BR pt-PT th tr vi zh-Hans".split(" "))
+                if (field(code + "_ex","begin_timer").equals("Begin")) untranslated.add(code);
+            assertTrue(untranslated.isEmpty(), "English timer in " + untranslated);
+        });
+        for (String locale : "ru en ar de es es-419 fr id it ja ko nl pl pt-BR pt-PT th tr vi zh-Hans".split(" ")) {
+            s.check("history","L01." + locale, "Five surfaces with resolved strings and correct weight",
+                    () -> localized(locale));
+        }
+    }
+
+    private java.time.Duration ordered(String... frames) throws Exception {
+        Path timeline = Path.of(Devices.required("AW_OBSERVATIONS")).resolveSibling("timeline.txt");
+        if (!Files.isRegularFile(timeline)) throw new TestAbortedException("Missing timeline");
+        var times = new java.util.HashMap<String,java.time.LocalDateTime>();
+        for (var line : Files.readAllLines(timeline)) {
+            String[] parts = line.split(" ", 2);
+            if (parts.length == 2) times.put(parts[1],java.time.LocalDateTime.parse(parts[0]));
+        }
+        for (String frame : frames) assertNotNull(times.get(frame), "Missing time for " + frame);
+        for (int i = 1; i < frames.length; i++)
+            assertTrue(times.get(frames[i]).isAfter(times.get(frames[i-1])), "Unexpected observation order");
+        var elapsed = java.time.Duration.between(times.get(frames[0]), times.get(frames[frames.length-1]));
+        assertTrue(elapsed.compareTo(java.time.Duration.ofHours(12)) < 0);
+        return elapsed;
+    }
+
+    private void localized(String locale) throws Exception {
+        String prefix = locale + "_";
+        for (String suffix : new String[]{"day","ex","settings","reason","question"}) {
+            String data = read(prefix + suffix);
+            assertFalse(Pattern.compile("\\{(?:W|P|L|U[123])}|%(?:[0-9]+\\$)?s").matcher(data).find(), suffix);
+            if (suffix.equals("settings")) assertTrue(data.contains("item_language"));
+            else {
+                String labels = data.replaceAll("(?m)^[0-9]+,[0-9]+ ", "");
+                String expected = locale.startsWith("light") ? "55[.,]1|٥٥٫١" : "25|٢٥";
+                assertTrue(Pattern.compile(expected).matcher(labels).find(), "Unexpected mass on " + suffix);
+            }
+        }
+        assertNotEquals(read(prefix + "reason"), read(prefix + "question"));
+        if (!locale.equals("en") && !locale.equals("lighten")) {
+            assertFalse(read(prefix + "reason").contains("How we worked it out"));
+            assertFalse(read(prefix + "question").contains("How many more reps"));
+        }
+    }
+
+    private void pyramid(String name, int[] reps, int[] kg) throws Exception {
+        for (int i = 0; i < 4; i++) {
+            String step = name + "s" + i + (i + 1) + "in";
+            assertEquals(i + "/4", field(step,"count_text"));
+            assertEquals(String.valueOf(reps[i]), field(step,"repeats"));
+            assertEquals(String.valueOf(kg[i]), field(step,"value"));
+        }
+        contains(name + "final", "Finish workout?");
+        contains(name + "result", "35 reps of the expected 36 reps");
+    }
+}
