@@ -21,7 +21,7 @@
 | B16 | [Observations.register](src/test/java/autoweight/Observations.java) | history.B16.course — Restore the original course after switching test users |
 | W01 | — | Ручной маршрут |
 | H01 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H01.new — 3x10 at 25 kg, first-time reason |
-| H02 | — | Ручной маршрут |
+| H02 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H02.sameTarget — Restored rep goal uses matching history over a more recent different goal |
 | H03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H03.changedWeight — A missed set must not be described as a clean run at that weight |
 | H05 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H05.replacement — Replaced and original exercises keep their own weights |
 | H11 | [Observations.register](src/test/java/autoweight/Observations.java) | history.H11.manual — The actual set can differ from its advice |
@@ -38,7 +38,7 @@
 | B06 | [ApiChecks.register](src/test/java/autoweight/ApiChecks.java) | api.B06.set — 201, actual and advice linked to pre-save values<br>api.B06.start — 201, actual and advice linked to pre-save values |
 | B07 | — | Ручной маршрут |
 | B08 | — | Ручной маршрут |
-| R01 | — | Ручной маршрут |
+| R01 | [Observations.register](src/test/java/autoweight/Observations.java) | history.R01.entry — Input retains weight, countdown and set on a long history |
 | K04 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K04.growth — Growth follows two completed days<br>history.K04.twoDays — Clean runs and late misses allow growth, an early miss does not |
 | K05 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K05.reps — Two series with two extra reps on the final set increase the advice one step |
 | K06 | [LiveChecks.series](src/test/java/autoweight/LiveChecks.java), [Observations.adjustment](src/test/java/autoweight/Observations.java) | history.K06.first9 — 20 to 18 kg<br>history.K06.second8 — 20 to 18 kg<br>history.K06.second9 — Hold 14 kg<br>history.K06.third7 — 20 to 18 kg<br>history.K06.third8 — Hold 12 kg<br>phone.K06.series-10-10-7 — Check next dumbbell weight for 10-10-7<br>phone.K06.series-10-10-8 — Check next dumbbell weight for 10-10-8<br>phone.K06.series-10-8 — Check next dumbbell weight for 10-8<br>phone.K06.series-10-9 — Check next dumbbell weight for 10-9<br>phone.K06.series-9 — Check next dumbbell weight for 9 |
@@ -49,10 +49,10 @@
 | K12 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K12.bar — Bar weight converts in both units |
 | T01 | [Observations.register](src/test/java/autoweight/Observations.java) | history.T01.extra — Extended timer starts after a short set and continues at exit |
 | T02 | [Observations.register](src/test/java/autoweight/Observations.java) | history.T02.final — 90 seconds despite a 60-second plan |
-| T03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.T03.compensation — Rest includes time spent on the question |
+| T03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.T03.compensation — Rest includes time spent on the question<br>history.T03.expired — No countdown restarts after the question outlasts rest<br>history.T03.short — 90 second rest counts time spent answering |
 | T04 | [Observations.adjustment](src/test/java/autoweight/Observations.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.T04.control — Without advice the planned minute applies even after 10 of 12<br>history.T04.intermediate — 150, 150, 180, then 150 seconds |
 | T05 | [Observations.register](src/test/java/autoweight/Observations.java) | history.T05.badge — Extra 30 s shown in the sheet and on the timer |
-| T06 | — | Ручной маршрут |
+| T06 | [Observations.register](src/test/java/autoweight/Observations.java) | history.T06.longPlan — Four-minute planned rest survives changes in performance |
 | W03 | — | Ручной маршрут |
 | B13 | — | Ручной маршрут |
 | K16 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K16.partner — Distinct partner counters and recommendations |
@@ -82,9 +82,9 @@
 | B12 | — | Ручной маршрут |
 | B14 | [Observations.register](src/test/java/autoweight/Observations.java) | history.B14.alternative — Two fresh targeted courses, matched replacement and completed first days |
 | K02 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K02.band — No weight or advice on banded row<br>history.K02.cardio — No weight advice on timed controls |
-| K13 | [LiveChecks.steps](src/test/java/autoweight/LiveChecks.java), [Observations.pyramid](src/test/java/autoweight/Observations.java) | history.K13.falling — 6/8/10/12 plan with decreasing load<br>history.K13.mixed — Non-monotone reps are recognized<br>history.K13.rising — 12/10/8/6 plan, four ascending loading steps<br>phone.K13.steps — Four recommended steps, current field and explanation |
+| K13 | [LiveChecks.steps](src/test/java/autoweight/LiveChecks.java), [Observations.pyramid](src/test/java/autoweight/Observations.java), [Observations.register](src/test/java/autoweight/Observations.java) | history.K13.explanation — Distinct planned weights are not described as repeated<br>history.K13.falling — 6/8/10/12 plan with decreasing load<br>history.K13.mixed — Non-monotone reps are recognized<br>history.K13.progression — Plan on first visit, increased steps after two completions<br>history.K13.rising — 12/10/8/6 plan, four ascending loading steps<br>phone.K13.steps — Four recommended steps, current field and explanation |
 | K14 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K14.first — One missed rep on step one reduces remaining weights<br>history.K14.second — One missed rep on step two keeps weights<br>history.K14.secondTwo — Two missed reps on step two reduce remaining weights<br>history.K14.thirdThree — Three missed reps reduce the final step and next workout |
-| K15 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K15.previous — Blank initial weight uses prior forecast for this exercise |
+| K15 | [Observations.register](src/test/java/autoweight/Observations.java) | history.K15.blank — Unchanged blank first step gains a suggestion only after history<br>history.K15.linear — First weight inferred from prior linear history<br>history.K15.previous — Blank initial weight uses prior forecast for this exercise |
 | F08 | [Observations.register](src/test/java/autoweight/Observations.java) | history.F08.locale-de — Edited minutes and seconds survive a language change<br>history.F08.locale-fr — Edited minutes and seconds survive a language change<br>history.F08.locale-ru — Edited minutes and seconds survive a language change<br>history.F08.minutes — Cardio 5 minutes, edit to 6<br>history.F08.seconds — Stopped timer populates 7 seconds, manual edit keeps 12 |
 | R03 | [Observations.register](src/test/java/autoweight/Observations.java) | history.R03.disabled — Mixed day with a replaced exercise, no adaptation, cancel then finish<br>history.R03.free — Non-subscriber follows the plan through all six positions<br>history.R03.summary — Strength, cardio, timed, pyramid and superset in one result |
 | R02 | — | Ручной маршрут |
