@@ -26,7 +26,7 @@ jobs:
           cache: maven
 
       - name: Run non-device tests
-        run: ./mvnw test -Dskip.mobile.tests=false -Dtest=FeedPostLocatorTest,DeviceQuarantineTest,CleanupRecoveryTest,PasswordManagerPromptLocatorTest
+        run: ./mvnw test -Dskip.mobile.tests=false -Dtest=FeedPostLocatorTest,DeviceQuarantineTest,CleanupRecoveryTest,PasswordManagerPromptLocatorTest,AutoWeightContractTest
 
       - name: Upload Surefire reports on failure
         if: failure()
