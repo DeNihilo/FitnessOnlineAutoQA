@@ -144,7 +144,7 @@ appium driver doctor uiautomator2
 2. На стартовом экране нажмите `Get from VCS` или `Clone Repository`.
 3. Вставьте адрес:
 ```text
-https://github.com/deno-fo/FitnessOnlineAutoQA.git
+https://github.com/DeNihilo/FitnessOnlineAutoQA.git
 ```
 4. Нажмите `Clone`.
 5. Если IDEA попросит войти в GitHub, войдите под аккаунтом, которому выдали доступ.
