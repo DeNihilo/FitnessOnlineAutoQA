@@ -27,6 +27,13 @@ final class Observations {
         for (String value : values) assertTrue(data.contains(value), frame + " missing " + value);
     }
 
+    // Match the recommendation label itself, never a suffix, plan or completed set.
+    static void assertAdviceLabel(String data, String kg) {
+        Pattern label = Pattern.compile("^\\d+,\\d+ (?:[^ ]*) " + Pattern.quote(kg) + " kg\\*?$");
+        assertTrue(data.lines().anyMatch(line -> label.matcher(line).matches()),
+                "Missing standalone recommendation of " + kg + " kg");
+    }
+
     private int restSeconds(String frame) throws Exception {
         String[] time = field(frame, "timer_text").split(":");
         assertEquals(2, time.length, frame);
@@ -866,12 +873,16 @@ final class Observations {
             contains("MCno","title 4/4","How did the last set go?");
         });
         s.check("history","W04.none","Phone shows the answer for B and recalculates", () -> {
-            contains("MC4P","27.5 kg","count_text 3/3","title 2/4");
-            contains("MCBcheck","Your answer: at my limit","  25 kg","title 2/4");
+            assertAdviceLabel(read("MC4P"), "27.5");
+            contains("MC4P","count_text 3/3","title 2/4");
+            assertAdviceLabel(read("MCBcheck"), "25");
+            contains("MCBcheck","Your answer: at my limit","title 2/4");
         });
         s.check("history","W04.middle","Phone shows the answer for C and recalculates", () -> {
-            contains("MC5P","27.5 kg","count_text 3/3","title 3/4");
-            contains("MCCcheck","Your answer: 1–2 more","  25 kg","title 3/4");
+            assertAdviceLabel(read("MC5P"), "27.5");
+            contains("MC5P","count_text 3/3","title 3/4");
+            assertAdviceLabel(read("MCCcheck"), "25");
+            contains("MCCcheck","Your answer: 1–2 more","title 3/4");
         });
         s.check("history","Q04.manual","Manual rating remains after two questions", () -> {
             contains("MCBcheck","Your answer: at my limit");
@@ -886,7 +897,8 @@ final class Observations {
         });
         s.check("history","W04.plus","Phone shows 3+ for the third exercise", () -> {
             contains("MD5P","count_text 3/3","title 3/4");
-            contains("MDCcheck","Your answer: 3+ more","  27.5 kg","title 3/4");
+            assertAdviceLabel(read("MDCcheck"), "27.5");
+            contains("MDCcheck","Your answer: 3+ more","title 3/4");
         });
         s.check("history","Q06.final","The prompt precedes confirmation and NO preserves the answer", () -> {
             ordered("M15final","M15confirm","M15no","M15again","M15result");

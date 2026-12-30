@@ -3,6 +3,7 @@ package autoweight;
 import org.opentest4j.TestAbortedException;
 import org.openqa.selenium.json.Json;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -26,22 +27,39 @@ final class ApiChecks {
         for (String stage : new String[]{"start", "set"}) {
             suite.check("api", "B06." + stage, "201, actual and advice linked to pre-save values", () -> {
                 var set = exchange(stage, "POST", "courses/completed_sets", 201);
-                assertEquals(stage, set.get("moment"));
-                assertFalse(String.valueOf(set.getOrDefault("version", "")).isBlank());
-                assertNotNull(set.get("reason"));
-                for (String field : new String[]{"weight", "plan_weight", "plan_reps", "actualKg"}) {
-                    assertInstanceOf(Number.class, set.get("expected_" + field));
-                    assertEquals(set.get("expected_" + field), set.get(field), field);
-                }
+                assertAdvice(stage, set);
             });
         }
         for (int code : new int[]{0, 1, 2}) {
             suite.check("api", "B09.rating" + code, "204 and correct latest set for answer " + code, () -> {
                 var rating = exchange("rating" + code, "PATCH", "courses/completed_sets/:guid/advice", 204);
-                assertEquals(code, ((Number) rating.get("rating")).intValue());
+                assertNumber(code, rating.get("rating"), "rating");
                 assertEquals(true, rating.get("courseMatches"));
                 assertEquals(true, rating.get("latestSetMatches"));
             });
+        }
+    }
+
+    static void assertNumber(Number expected, Object actual, String field) {
+        Number number = assertInstanceOf(Number.class, actual, field);
+        assertEquals(0, new BigDecimal(expected.toString()).compareTo(new BigDecimal(number.toString())),
+                () -> field + " expected " + expected + " but was " + number);
+    }
+
+    static void assertAdvice(String stage, Map<String, Object> set) {
+        assertEquals(stage, set.get("moment"));
+        for (String key : new String[]{"version", "reason"}) {
+            String value = assertInstanceOf(String.class, set.get(key), key).strip();
+            assertFalse(value.isBlank() || "null".equalsIgnoreCase(value), key);
+        }
+        for (String field : new String[]{"weight", "plan_weight", "plan_reps", "actualKg"}) {
+            String expected = "expected_" + field;
+            assertTrue(set.containsKey(expected) && set.containsKey(field), "Missing field or baseline: " + field);
+            if ("plan_weight".equals(field) && set.get(expected) == null) {
+                assertNull(set.get(field), field);
+            } else {
+                assertNumber(assertInstanceOf(Number.class, set.get(expected), expected), set.get(field), field);
+            }
         }
     }
 
@@ -51,7 +69,7 @@ final class ApiChecks {
         Map<String, Object> data = new Json().toType(Files.readString(input), Json.MAP_TYPE);
         assertTrue("client".equals(data.get("source")), "Requires captured client exchange");
         assertTrue(method.equals(data.get("method")) && path.equals(data.get("route")), "Wrong route");
-        assertEquals(status, ((Number) data.get("status")).intValue());
+        assertNumber(status, data.get("status"), "status");
         return data;
     }
 }

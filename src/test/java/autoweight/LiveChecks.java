@@ -47,7 +47,16 @@ final class LiveChecks {
     }
 
     private static By id(String name) { return AppiumBy.id(AndroidConfig.APP_PACKAGE + ":id/" + name); }
-    private static By text(String label) { return By.xpath("//*[@text='" + label + "']"); }
+    private static By text(String label) {
+        if (!label.contains("'")) return By.xpath("//*[@text='" + label + "']");
+        return By.xpath("//*[@text=" + quoted(label) + "]");
+    }
+
+    private static String quoted(String label) {
+        if (label.contains("\"") || label.contains("\\")) throw new IllegalArgumentException("Invalid exercise title");
+        return "\"" + label + "\"";
+    }
+
     private static WebElement visible(AndroidDriver driver, By locator) {
         return new WebDriverWait(driver, Duration.ofSeconds(8))
                 .until(ExpectedConditions.visibilityOfElementLocated(locator));
@@ -74,8 +83,6 @@ final class LiveChecks {
         boolean finished = Integer.parseInt(progress[0]) >= Integer.parseInt(progress[1]);
         boolean outside = visible(driver, id("begin_timer")).getText().equals("Begin");
         boolean forecast = finished || (outside && !progress[0].equals("0"));
-        need(!driver.findElements(By.xpath("//*[@text='Next time' or @text='Recommended']")).isEmpty(),
-                "English, eligible exercise with a visible advice card");
         assertEquals(1, driver.findElements(text(forecast ? "Next time" : "Recommended")).size());
         assertTrue(driver.findElements(text(forecast ? "Recommended" : "Next time")).isEmpty());
         if (forecast) {
@@ -87,7 +94,7 @@ final class LiveChecks {
     private void sheet() throws Exception {
         var driver = exercise();
         var rows = driver.findElements(By.xpath("//*[@text='Recommended' or @text='Next time']"));
-        need(rows.size() == 1, "English single weight card");
+        assertEquals(1, rows.size(), "Expected one advice card on the prepared exercise");
         By heading = By.xpath("//*[@text='Why this weight' or @text='Why these weights']");
         var titles = driver.findElements(id("title")).stream().map(WebElement::getText)
                 .filter(t -> !t.matches("[0-9]+/[0-9]+ .*") && !t.startsWith("See how")).toList();
@@ -118,14 +125,26 @@ final class LiveChecks {
         String counter = visible(driver, id("count_text")).getText();
         String weight = visible(driver, id("value")).getText();
         String reps = visible(driver, id("repeats_text")).getText();
-        need(MASS.matcher(weight).matches() && !driver.findElements(text("Recommended")).isEmpty(),
-                "Unedited kg recommendation required");
+        String exerciseName = Devices.required("AW_PAIR_EXERCISE").strip();
+        assertTrue(MASS.matcher(weight).matches(), "Expected numeric recommendation on phone");
+        visible(driver, text("Recommended"));
+        visible(driver, text(exerciseName));
         String watch = devices.watch();
-        need(watch.contains("kg"), "Open same kg card on Wear");
+        assertWatchExercise(watch, exerciseName);
+        assertTrue(watch.contains("kg"), "Wear unit differs");
         assertTrue(watch.lines().anyMatch(weight::equals), "Wear weight differs");
         assertTrue(watch.lines().anyMatch(reps::equals), "Wear reps differ");
         assertTrue(watch.lines().anyMatch(counter::equals), "Wear set count differs");
+        visible(driver, text(exerciseName));
+        assertEquals(weight, visible(driver, id("value")).getText());
+        assertEquals(reps, visible(driver, id("repeats_text")).getText());
         assertEquals(counter, visible(driver, id("count_text")).getText());
+    }
+
+    static void assertWatchExercise(String watch, String expected) {
+        assertFalse(expected.isBlank(), "Missing exercise identity");
+        assertTrue(watch.lines().map(String::strip).anyMatch(expected::equals),
+                "Wear exercise title missing or different");
     }
 
     private void steps() throws Exception {
@@ -134,7 +153,7 @@ final class LiveChecks {
         int done = Integer.parseInt(progress[0]);
         need(progress[1].equals("4") && done < 4, "Unfinished 4-step pyramid");
         String current = visible(driver, id("value")).getText();
-        need(MASS.matcher(current).matches(), "Unedited kg field required");
+        assertTrue(MASS.matcher(current).matches(), "Pyramid advice missing");
         visible(driver, text("Recommended")).click();
         By heading = By.xpath("//*[@text='Why this weight' or @text='Why these weights']");
         try {
@@ -155,9 +174,11 @@ final class LiveChecks {
         String before = visible(driver, id("count_text")).getText();
         String advised = visible(driver, id("value")).getText();
         String expectedReps = visible(driver, id("repeats_text")).getText();
-        need(before.startsWith("0/") && MASS.matcher(advised).matches() && !advised.equals("33")
-                && visible(driver, id("repeats")).getText().equals("Repeats")
-                && !driver.findElements(text(advised + " kg")).isEmpty(), "Fresh kg input required");
+        need(before.startsWith("0/") && visible(driver, id("repeats")).getText().equals("Repeats"),
+                "Fresh kg input required");
+        assertTrue(MASS.matcher(advised).matches(), "Initial advice missing");
+        visible(driver, text(advised + " kg"));
+        need(Double.parseDouble(advised.replace(',', '.')) != 33.0, "Use a suggestion different from the draft");
         var input = new WorkoutExecutionPage(driver);
         try {
             input.enterWeight("33");
@@ -213,9 +234,10 @@ final class LiveChecks {
         var driver = exercise();
         String before = visible(driver, id("count_text")).getText();
         String advised = visible(driver, id("value")).getText();
-        need(before.startsWith("0/") && MASS.matcher(advised).matches()
-                && visible(driver, id("repeats")).getText().equals("Repeats")
-                && !driver.findElements(text(advised + " kg")).isEmpty(), "Use a fresh kg recommendation");
+        need(before.startsWith("0/") && visible(driver, id("repeats")).getText().equals("Repeats"),
+                "Use a fresh kg recommendation");
+        assertTrue(MASS.matcher(advised).matches(), "Initial advice missing");
+        visible(driver, text(advised + " kg"));
         need(Double.parseDouble(advised.replace(',', '.')) != 33.0, "Use a suggestion different from the draft");
         var input = new WorkoutExecutionPage(driver);
         try {
@@ -270,8 +292,8 @@ final class LiveChecks {
         need("yes".equals(System.getenv("AW_TOGGLE")), "Opt in to changing and restoring AutoWeight");
         var driver = exercise();
         String count = visible(driver, id("count_text")).getText();
-        need(count.startsWith("0/") && !driver.findElements(text("Recommended")).isEmpty(),
-                "Requires fresh test exercise with advice enabled");
+        need(count.startsWith("0/"), "Requires fresh test exercise");
+        visible(driver, text("Recommended"));
         assertTrue(driver.findElements(id("switchSettingsItem")).isEmpty());
         settings(driver, "AutoWeight");
         try {
@@ -296,6 +318,9 @@ final class LiveChecks {
 
     private void workout(boolean record, String plan, int... reps) throws Exception {
         boolean series = reps.length > 0;
+        String exerciseName = series ? Devices.required("AW_K06_EXERCISE").strip() : "";
+        if (series) need(exerciseName.toLowerCase(java.util.Locale.ROOT).contains("dumbbell"),
+                "Select a standard dumbbell exercise from Chest");
         String sets = series ? "4" : "3";
         if (record) need("yes".equals(System.getenv("AW_RECORD")), "Opt in to creating training history");
         String program = Devices.required("AW_PROGRAM");
@@ -314,15 +339,25 @@ final class LiveChecks {
         var exercises = new ExerciseSelectionPage(driver);
         if (series) {
             exercises.openChestExercises();
-            var checks = new WebDriverWait(driver, Duration.ofSeconds(8))
-                    .until(ExpectedConditions.numberOfElementsToBeMoreThan(id("checkBoxSelected"), 1));
-            checks.get(1).click();
+            // Match the checkbox of the nearest exercise row, independent of catalogue order.
+            By byName = AppiumBy.androidUIAutomator("new UiScrollable(new UiSelector().scrollable(true))"
+                    + ".setMaxSearchSwipes(10).scrollIntoView(new UiSelector().text(" + quoted(exerciseName) + "))");
+            visible(driver, byName);
+            String checkbox = "*[@resource-id='" + AndroidConfig.APP_PACKAGE + ":id/checkBoxSelected']";
+            var checks = driver.findElements(By.xpath("//*[@text=" + quoted(exerciseName)
+                    + "]/ancestor-or-self::*[descendant-or-self::"
+                    + checkbox + "][1]/descendant-or-self::" + checkbox));
+            assertEquals(1, checks.size(), "No unique checkbox for the named exercise");
+            checks.get(0).click();
             exercises.addSelectedExercises();
         } else exercises.addFirstChestExercise();
-        visible(driver, id("tv_title")).click();
+        var title = visible(driver, id("tv_title"));
+        if (series) assertEquals(exerciseName, title.getText(), "Wrong exercise selected");
+        title.click();
         need(visible(driver, id("rbKg")).getText().equals("kg"), "Use English and kg");
         new ExerciseSettingsPage(driver).configureExercise(sets, "10", plan);
         assertTrue(visible(driver, id("tv_recom")).getText().matches(series ? "4x10x20 kg.*" : "3x10x1[,\\p{Zs}]?000 kg.*"), "Plan label lost magnitude");
+        System.out.println("AutoWeight disposable test day: " + name);
         editor.saveWorkoutDay();
         visible(driver, id("tv_day"));
         scrollDayList(driver, name, "down");
@@ -407,10 +442,12 @@ final class LiveChecks {
 
     private void series(AndroidDriver driver, WorkoutExecutionPage page, WebDriverWait wait, int[] reps) {
         String offered = visible(driver, id("value")).getText();
-        need(MASS.matcher(offered).matches() && !driver.findElements(text("Recommended")).isEmpty()
-                && !driver.findElements(text(offered + " kg")).isEmpty(), "Requires a fresh kg recommendation");
-        double initial = Double.parseDouble(offered);
+        assertTrue(MASS.matcher(offered).matches(), "Missing initial weight");
+        visible(driver, text("Recommended"));
+        visible(driver, text(offered + " kg"));
+        double initial = Double.parseDouble(offered.replace(',', '.'));
         need(initial >= 10 && initial <= 40, "Choose a prepared day away from equipment limits");
+        assertEquals(0.0, initial % 2, 0.0001, "Off the standard dumbbell grid");
         for (int i = 0; i < reps.length; i++) {
             assertEquals(offered, visible(driver, id("value")).getText(), "Changed before a missed rep");
             page.enterRepeats(String.valueOf(reps[i]));
@@ -431,9 +468,20 @@ final class LiveChecks {
         String last = reps[reps.length - 1] + " of 10";
         assertTrue(driver.getPageSource().contains(last), "Missing last repetition count");
         driver.navigate().back();
-        double next = Double.parseDouble(visible(driver, id("value")).getText());
-        boolean drop = 10 - reps[reps.length - 1] >= reps.length;
-        if (drop) assertTrue(next < initial && next >= initial * 0.75, "Unexpected drop " + initial + " to " + next);
-        else assertEquals(initial, next, 0.005);
+        double next = Double.parseDouble(visible(driver, id("value")).getText().replace(',', '.'));
+        assertNextDumbbell(initial, reps, next);
+    }
+
+    // K06 only: the five prepared 4x10 series, standard dumbbells in kg (§6.4 and §6.11).
+    static void assertNextDumbbell(double initial, int[] reps, double next) {
+        int threshold = switch (reps.length) {
+            case 1 -> 9;
+            case 2 -> 8;
+            case 3 -> 7;
+            default -> throw new IllegalArgumentException("Unspecified K06 series");
+        };
+        boolean drop = reps[reps.length - 1] <= threshold;
+        double step = initial == 10 ? 1 : 2;
+        assertEquals(drop ? initial - step : initial, next, 0.005, "Wrong next dumbbell weight");
     }
 }
