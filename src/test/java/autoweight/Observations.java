@@ -79,6 +79,29 @@ final class Observations {
             contains("ResetHist33","title Machine incline chest press","count_text 0/3","tv_title HISTORY");
             assertEquals(3,read("ResetHist33").lines().filter(line -> line.endsWith("tv_info 15 kg x 8 reps")).count());
         });
+        s.check("history","R03.free","Non-subscriber follows the plan through all six positions", () -> {
+            ordered("CmixFull","CMixPress3","Ctime2","Ctime3","CMixPy1in","CMixPy2in",
+                    "CMixPy3in","CMixPy4in","CMixSS01","CMixSS11","CMixSS22","CMixSS32","CMixresult");
+            contains("CmixFull","tv_title Cycling","tv_title Plank","tv_recom 12x10 kg - 10x12 kg - 8x14 kg - 6x16 kg");
+            contains("CMixPos1","  AutoWeight","  15 kg");
+            assertEquals("3/3",field("CMixPress3","count_text"));
+            assertEquals("5/5",field("Ctime2","count_text"));
+            assertEquals("1/1",field("Ctime3","count_text"));
+            for (int step=0;step<4;step++) {
+                String frame = "CMixPy"+(step+1)+"in";
+                String kg = String.valueOf(10+2*step);
+                contains(frame,"  AutoWeight","  "+kg+" kg");
+                assertEquals(kg,field(frame,"value"));
+                assertEquals(String.valueOf(12-2*step),field(frame,"repeats"));
+                assertEquals(step+"/4",field(frame,"count_text"));
+            }
+            for (String frame : new String[]{"CMixSS01in","CMixSS11in","CMixSS22in","CMixSS32in"}) {
+                assertEquals("15",field(frame,"value"));
+                assertEquals("8",field(frame,"repeats"));
+            }
+            contains("CMixresult","text_view_date_title QACmixed","92 reps of the expected 92 reps",
+                    "2,576 kg of the expected 2,576 kg","5 min of the expected 5 min","15 sec of the expected 15 sec");
+        });
         s.check("history","R03.disabled","Mixed day with a replaced exercise, no adaptation, cancel then finish", () -> {
             ordered("Toff","offMixDay","offMixReplaced","offMixFirst3","offBikepost","offPlankpost",
                     "offPy4","offSS01","offSS11","offSS22","offSS32","offMixedConfirm","offMixedCancel","offMixedresult");
